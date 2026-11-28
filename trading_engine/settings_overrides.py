@@ -562,6 +562,10 @@ REGISTRY: tuple[Setting, ...] = (
     # --- Account --------------------------------------------------------------
     Setting("TRADING_ACCOUNT_FLOOR", "Account floor", G_ACCOUNT, "float", "0",
             "Flatten EVERYTHING when equity falls to this. 0 disables.", "$", 0, 1_000_000),
+    Setting("TRADING_ACCOUNT_FLOOR_PCT", "Account floor (% of funds)", G_ACCOUNT, "float", "0.20",
+            "Flatten EVERYTHING when account equity falls to this share of the funds "
+            "(position budget), e.g. 0.20 = 20%. Follows the budget when you top up. "
+            "Replaces the dollar floor while above 0; 0 falls back to it.", "x funds", 0, 1),
     Setting("TRADING_MAX_DAILY_LOSS_PCT", "Daily loss limit", G_ACCOUNT, "float", "0.02",
             "QQQ engine: no new entries once today's realised losses reach this share of "
             "session-start equity (0.06 = 6%). Open positions are still managed.", "x equity", 0, 0.5),

@@ -190,6 +190,16 @@ ORPHAN_LATER_TARGET_PCT = float(
 #
 # 0 disables it, which is the default.
 ACCOUNT_FLOOR = float(os.getenv("TRADING_ACCOUNT_FLOOR", "0") or 0)
+# The same floor as a share of the funds (TRADING_POSITION_BUDGET), so it follows the account when
+# it is topped up. When set (> 0) it replaces the dollar floor above.
+ACCOUNT_FLOOR_PCT = float(os.getenv("TRADING_ACCOUNT_FLOOR_PCT", "0") or 0)
+
+
+def account_floor_dollars() -> float:
+    """The equity at or below which every position is flattened; 0 = off."""
+    if ACCOUNT_FLOOR_PCT > 0:
+        return ACCOUNT_FLOOR_PCT * float(os.getenv("TRADING_POSITION_BUDGET", "0") or 0)
+    return ACCOUNT_FLOOR
 
 ORPHAN_STOP_PCT = float(os.getenv("TRADING_ORPHAN_STOP_PCT", "-25"))
 # Credit gets its own, for the reason in the docstring: -25% of a collected
@@ -2741,19 +2751,20 @@ def review(engine_symbols: "set | None" = None) -> list:
         # THE ACCOUNT-LEVEL CHECK, ONCE PER PASS AND BEFORE ANY POSITION IS
         # LOOKED AT. See ACCOUNT_FLOOR.
         floor_breached = False
-        if ACCOUNT_FLOOR > 0:
+        floor_usd = account_floor_dollars()
+        if floor_usd > 0:
             try:
                 snap = tradier_orders.account_snapshot() or {}
                 equity = float(snap.get("total_equity") or 0.0)
                 # A zero or unreadable equity is NOT a breach. Failing open
                 # here matters more than anywhere else in this file: a broker
                 # hiccup must not liquidate the book.
-                if equity > 0 and equity <= ACCOUNT_FLOOR:
+                if equity > 0 and equity <= floor_usd:
                     floor_breached = True
                     logger.error(
                         "ACCOUNT FLOOR BREACHED: equity %.2f is at or below %.2f — "
                         "flattening every position regardless of expiry.",
-                        equity, ACCOUNT_FLOOR,
+                        equity, floor_usd,
                     )
             except Exception:
                 logger.exception("Could not read equity — floor check skipped this pass.")

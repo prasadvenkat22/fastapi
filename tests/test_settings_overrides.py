@@ -154,3 +154,15 @@ def test_a_write_keeps_keys_this_process_does_not_know(paths, monkeypatch):
     assert so.read_file()[0] == {"TRADING_ORPHAN_STOP_PCT": "-20", "TRADING_ACCOUNT_FLOOR": "300"}
     so.unset(["TRADING_ACCOUNT_FLOOR"], who="t")
     assert "TRADING_FUTURE_GATE=true" in ov.read_text()
+
+
+def test_account_floor_percent_follows_the_budget_and_replaces_the_dollar_floor(monkeypatch):
+    from trading_engine import orphans
+    monkeypatch.setenv("TRADING_POSITION_BUDGET", "160")
+    monkeypatch.setattr(orphans, "ACCOUNT_FLOOR", 40.0)
+    monkeypatch.setattr(orphans, "ACCOUNT_FLOOR_PCT", 0.0)
+    assert orphans.account_floor_dollars() == 40.0          # percent off: the dollar floor
+    monkeypatch.setattr(orphans, "ACCOUNT_FLOOR_PCT", 0.20)
+    assert orphans.account_floor_dollars() == 32.0          # 20% of 160
+    monkeypatch.setenv("TRADING_POSITION_BUDGET", "500")
+    assert orphans.account_floor_dollars() == 100.0         # follows a top-up

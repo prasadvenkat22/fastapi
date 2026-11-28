@@ -192,7 +192,7 @@ ORPHAN_LATER_TARGET_PCT = float(
 ACCOUNT_FLOOR = float(os.getenv("TRADING_ACCOUNT_FLOOR", "0") or 0)
 # The same floor as a share of the funds (TRADING_POSITION_BUDGET), so it follows the account when
 # it is topped up. When set (> 0) it replaces the dollar floor above.
-ACCOUNT_FLOOR_PCT = float(os.getenv("TRADING_ACCOUNT_FLOOR_PCT", "0") or 0)
+ACCOUNT_FLOOR_PCT = float(os.getenv("TRADING_ACCOUNT_FLOOR_PCT", "0.20") or 0)
 
 
 def account_floor_dollars() -> float:

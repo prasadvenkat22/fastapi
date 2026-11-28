@@ -259,6 +259,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BAND_TOUCH_SMA_SLOPE_BARS", "EMA9/SMA20 regime: 20-SMA window", G_ENGINE, "int", "0",
             "Minutes over which the 20-SMA must be rising (call) or falling (put). 0 = the EMA9 window.",
             "min", 0, 30),
+    Setting("TRADING_BAND_TOUCH_ADDQ_LEVEL", "Band touch: ADDQ level gate", G_ENGINE, "float", "0",
+            "No put while net advancers/decliners (-1..+1) is above +this, no call while it is below "
+            "-this. 0 = off. Replay (19 sessions) held up in both halves at 0.3.", "x basket", 0, 1),
     Setting("TRADING_BAND_TOUCH_CALLS_ON_FADE", "EMA modes: calls on the band fade", G_ENGINE, "bool", "false",
             "On (with EMA9 slope entries): puts come from the EMA signal, calls from a lower-band touch "
             "with the trend check. Lets a bounce be bought without taking regime calls."),

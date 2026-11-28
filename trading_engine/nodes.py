@@ -191,6 +191,9 @@ BAND_TOUCH_SMA_SLOPE_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_SMA_SLOPE_BA
 # the call side is insurance for a bounce, not a measured edge.
 BAND_TOUCH_CALLS_ON_FADE = os.getenv("TRADING_BAND_TOUCH_CALLS_ON_FADE", "false").lower() == "true"
 BAND_TOUCH_MACRO_GATE = os.getenv("TRADING_BAND_TOUCH_MACRO_GATE", "false").lower() == "true"
+# ADDQ level gate (0 = off). Net advancers over the basket, as a share of it (-1..+1): no put while
+# it is above +LEVEL, no call while it is below -LEVEL. Replay, 19 sessions: +0.3 held up in both halves.
+BAND_TOUCH_ADDQ_LEVEL = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_LEVEL", "0"))
 BAND_TOUCH_MACRO_YIELD_BPS = float(os.getenv("TRADING_BAND_TOUCH_MACRO_YIELD_BPS", "2") or 2)
 BAND_TOUCH_MACRO_OIL_PCT = float(os.getenv("TRADING_BAND_TOUCH_MACRO_OIL_PCT", "0.5") or 0.5)
 BAND_TOUCH_MACD_CHECK = os.getenv("TRADING_BAND_TOUCH_MACD_CHECK", "false").lower() == "true"
@@ -1049,6 +1052,7 @@ async def market_signals_agent(state: TradingState) -> dict:
         "breadth_addq": float(breadth.addq),
         "breadth_advancers": int(breadth.advancers),
         "breadth_decliners": int(breadth.decliners),
+        "breadth_basket": int(breadth.basket_size),
         "breadth_net_ratio": round(breadth_trend.net_ratio, 4),
         "breadth_drawdown": round(breadth_trend.drawdown_from_recent_peak, 4),
         "breadth_collapsing": bool(breadth_is_collapsing),
@@ -1135,6 +1139,25 @@ def entry_touch(tb: "dict | None") -> "str | None":
     if BAND_TOUCH_CALLS_ON_FADE:
         return "UPPER" if sig == "UPPER" else ("LOWER" if tb.get("touch") == "LOWER" else None)
     return sig
+
+
+def addq_ratio(state: dict) -> "float | None":
+    """Net advancers over the basket, -1..+1, or None when the reading is missing."""
+    n = state.get("breadth_basket") or 0
+    return None if not n or state.get("breadth_addq") is None else float(state["breadth_addq"]) / n
+
+
+def addq_refusal(bullish: bool, state: dict) -> "str | None":
+    """No put while breadth is net positive, no call while it is net negative (0 = off)."""
+    lvl = BAND_TOUCH_ADDQ_LEVEL
+    r = addq_ratio(state)
+    if lvl <= 0 or r is None:
+        return None
+    if bullish and r < -lvl:
+        return f"ADDQ {r:+.2f} is below -{lvl:g}: breadth is net negative, no call"
+    if not bullish and r > lvl:
+        return f"ADDQ {r:+.2f} is above +{lvl:g}: breadth is net positive, no put"
+    return None
 
 
 def macro_refusal(bullish: bool, state: dict) -> "str | None":
@@ -1293,6 +1316,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 logger.info("Band touch: %s", macro_refusal(_bull, state))
             elif trend_refusal(_bull, tb):
                 logger.info("Band touch: %s", trend_refusal(_bull, tb))
+            elif addq_refusal(_bull, state):
+                logger.info("Band touch: %s", addq_refusal(_bull, state))
             elif macd_refusal(_bull, tb):
                 logger.info("Band touch: %s", macd_refusal(_bull, tb))
             else:
@@ -1304,8 +1329,10 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 verdict = f"{tb['touch']} touch refused" + (" (macro halt)" if halt else "")
             else:
                 verdict = "inside the band"
-            logger.info("Band touch read: QQQ %.2f, 1-min band %.2f / %.2f / %.2f — %s.",
-                        tb["spot"], tb["lower"], tb["mid"], tb["upper"], verdict)
+            _r = addq_ratio(state)
+            logger.info("Band touch read: QQQ %.2f, 1-min band %.2f / %.2f / %.2f — %s.%s",
+                        tb["spot"], tb["lower"], tb["mid"], tb["upper"], verdict,
+                        "" if _r is None else f" ADDQ {_r:+.2f}.")
 
         if tier is not None:
             window = window_for_direction(bullish)

@@ -75,6 +75,17 @@ class Cfg:
     lock_floor: float | None = 20.0     # None = profit lock off
     stop: float = -20.0
     hard_stop: float = 0.0              # exit at once at/below this return, no confirm wait (0 = off)
+    # VWAP state (0 = off): over vw_len bars the VWAP must move WITH the trade by more than vw_min
+    # dollars AND not be stabilising (its slope must stay above vw_decay x the slope vw_len/2 bars
+    # earlier). ADDQ trend (0 = off): the basket's net advancers must move with the trade by more
+    # than adq_min over adq_len bars.
+    vw_cross_bars: int = 3              # ema_mode 5: bars after a VWAP cross in which the entry is allowed
+    vw_len: int = 0
+    vw_min: float = 0.0
+    vw_decay: float = 0.0
+    adq_len: int = 0
+    adq_min: float = 0.0
+    adq_lvl: float = 9.0                # block a PUT while ADDQ > +lvl, a CALL while < -lvl (9 = off)
     invert: bool = False                # flip the EMA-regime side (buy calls on a put signal)
     confirm: float = 10.0               # stop confirmation minutes
     total: bool = False                 # count total minutes past the stop
@@ -472,6 +483,18 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                 call = False
             else:
                 continue
+        elif cfg.ema_mode == 5:
+            vwa = VWAP.get(day.d)
+            K = cfg.vw_cross_bars
+            if vwa is None or i < K + 3 or i >= len(vwa):
+                continue
+            above = [float(day.c[j]) > float(vwa[j + 1]) for j in range(i - K - 2, i)]   # closed bars, VWAP at that time
+            if above[-1] and not all(above):
+                call = True                   # was below VWAP, closed back above it
+            elif (not above[-1]) and any(above):
+                call = False                  # was above VWAP, closed back below it
+            else:
+                continue
         elif cfg.ema_mode == 2:
             if ema_prev < -cfg.ema_min and ema_slope >= -cfg.ema_min:
                 call = True                   # was falling, now stabilised or rising
@@ -551,6 +574,27 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                 continue
             vs = float(vwa[i] - vwa[i - cfg.vwap_slope])
             if (call and vs <= cfg.vwap_slope_min) or (not call and vs >= -cfg.vwap_slope_min):
+                continue
+        if cfg.vw_len and day.d in VWAP:
+            vwa = VWAP[day.d]; L = cfg.vw_len; H = max(L // 2, 1)
+            if i - L - H < 0 or i >= len(vwa):
+                continue
+            vs = float(vwa[i] - vwa[i - L]); vp = float(vwa[i - H] - vwa[i - H - L])
+            sg = 1.0 if call else -1.0
+            if sg * vs <= cfg.vw_min:
+                continue
+            if sg * vp > 0 and sg * vs < cfg.vw_decay * sg * vp:
+                continue
+        if cfg.adq_lvl < 5 and day.d in BREADTH and i < len(BREADTH[day.d]):
+            lv = float(BREADTH[day.d][i])
+            if (call and lv < -cfg.adq_lvl) or ((not call) and lv > cfg.adq_lvl):
+                continue
+        if cfg.adq_len and day.d in BREADTH:
+            br = BREADTH[day.d]
+            if i - cfg.adq_len < 0 or i >= len(br):
+                continue
+            ch = float(br[i] - br[i - cfg.adq_len])
+            if (call and ch <= cfg.adq_min) or (not call and ch >= -cfg.adq_min):
                 continue
         if p_random <= 0 and cfg.vwap_mode and day.d in VWAP and i < len(VWAP[day.d]):
             vw = float(VWAP[day.d][i])

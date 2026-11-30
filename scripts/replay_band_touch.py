@@ -80,6 +80,7 @@ class Cfg:
     # earlier). ADDQ trend (0 = off): the basket's net advancers must move with the trade by more
     # than adq_min over adq_len bars.
     vw_cross_bars: int = 3              # ema_mode 5: bars after a VWAP cross in which the entry is allowed
+    vwap_partial: bool = False          # vwap_slope: use the bars that exist before the first full window
     vw_len: int = 0
     vw_min: float = 0.0
     vw_decay: float = 0.0
@@ -570,9 +571,12 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                     continue
         if cfg.vwap_slope and day.d in VWAP:
             vwa = VWAP[day.d]
-            if i - cfg.vwap_slope < 1 or i >= len(vwa):
+            n = cfg.vwap_slope
+            if cfg.vwap_partial and i - n < 1:
+                n = i - 1                      # early session: slope over what exists
+            if n < 5 or i - n < 1 or i >= len(vwa):
                 continue
-            vs = float(vwa[i] - vwa[i - cfg.vwap_slope])
+            vs = float(vwa[i] - vwa[i - n])
             if (call and vs <= cfg.vwap_slope_min) or (not call and vs >= -cfg.vwap_slope_min):
                 continue
         if cfg.vw_len and day.d in VWAP:

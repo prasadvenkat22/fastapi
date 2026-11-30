@@ -263,6 +263,8 @@ REGISTRY: tuple[Setting, ...] = (
             "0 = off. A call needs ADDQ rising and a put needs ADDQ falling over this many minutes."),
     Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "Band touch: ADDQ direction min move", G_ENGINE, "float", "0.01",
             "Smallest net-ratio change (-1..+1) that counts as rising or falling."),
+    Setting("TRADING_BAND_TOUCH_VWAP_UNTIL", "Band touch: VWAP gate until (ET)", G_ENGINE, "time", "16:00",
+            "The VWAP slope gate applies only up to this time; after it, entries ignore VWAP. 16:00 = all day."),
     Setting("TRADING_BAND_TOUCH_PREMARKET", "Band touch: use pre-market bars", G_ENGINE, "bool", "false",
             "On: the 1-minute band and EMA9/SMA20 regime read bars from 04:00, so signals exist from the open."),
     Setting("TRADING_BAND_TOUCH_ADDQ_PARTIAL_MIN", "Band touch: ADDQ early-session minutes", G_ENGINE, "float", "0",

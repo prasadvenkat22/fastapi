@@ -177,6 +177,9 @@ BAND_TOUCH_EMA_REGIME = int(float(os.getenv("TRADING_BAND_TOUCH_EMA_REGIME", "0"
 # -78 at 20 bars / $0.05 while $/day stayed ~+33; neighbouring settings gave +17..+33, so the
 # protection is the dependable part, the profit is not.
 BAND_TOUCH_VWAP_SLOPE_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_VWAP_SLOPE_BARS", "0") or 0))
+# The VWAP slope gate applies only up to this time (ET, HH:MM). Later in the day the cumulative
+# session VWAP barely moves over an hour, so the gate refuses nearly everything. 16:00 = all day.
+BAND_TOUCH_VWAP_UNTIL = os.getenv("TRADING_BAND_TOUCH_VWAP_UNTIL", "16:00") or "16:00"
 BAND_TOUCH_VWAP_SLOPE_MIN = float(os.getenv("TRADING_BAND_TOUCH_VWAP_SLOPE_MIN", "0.05") or 0)
 BAND_TOUCH_EMA_GAP = float(os.getenv("TRADING_BAND_TOUCH_EMA_GAP", "0.05") or 0)
 # Minutes over which the regime tests that the 20-SMA is rising/falling; 0 = the EMA window.
@@ -212,6 +215,15 @@ _news_cache: dict = {}
 # exit sold a 751/753 call spread at +0.3%, $0. Below the floor the position
 # keeps its take profit, stop and force close. 0 = the old behaviour.
 BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "0") or 0)
+
+
+def _vwap_gate_active() -> bool:
+    """True while the clock (ET) is at or before TRADING_BAND_TOUCH_VWAP_UNTIL."""
+    try:
+        h, m = BAND_TOUCH_VWAP_UNTIL.split(":")
+        return datetime.now(NY).time() <= datetime.now(NY).replace(hour=int(h), minute=int(m)).time()
+    except Exception:
+        return True
 
 
 def _band_touch() -> "dict | None":
@@ -277,7 +289,7 @@ def _band_touch() -> "dict | None":
                 # Too few bars for the regime (needs PERIOD + EMA_BARS + 2, ~09:57): the plain EMA
                 # turn is counter-trend and was never what the regime replay tested, so no signal.
                 ema_signal = None
-            if ema_signal and BAND_TOUCH_VWAP_SLOPE_BARS > 0:
+            if ema_signal and BAND_TOUCH_VWAP_SLOPE_BARS > 0 and _vwap_gate_active():
                 vwap_slope = fetch_qqq_vwap_slope(BAND_TOUCH_VWAP_SLOPE_BARS)
                 if vwap_slope is None:
                     logger.info("EMA9 %s signal refused: VWAP slope unavailable.", ema_signal)

@@ -343,3 +343,12 @@ def test_premarket_flag_is_passed_to_the_bar_fetch(monkeypatch):
     monkeypatch.setattr(nodes, "fetch_qqq_spot", lambda: 704.0)
     nodes._band_touch()
     assert seen.get("prepost") is True
+
+
+def test_vwap_gate_stops_applying_after_the_cutoff(monkeypatch):
+    from datetime import datetime
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_VWAP_UNTIL", "00:00")
+    assert nodes._vwap_gate_active() is False or datetime.now(nodes.NY).time().hour == 0
+    monkeypatch.setattr(nodes, "BAND_TOUCH_VWAP_UNTIL", "23:59")
+    assert nodes._vwap_gate_active() is True

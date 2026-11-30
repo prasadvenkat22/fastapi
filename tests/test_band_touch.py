@@ -360,3 +360,33 @@ def test_put_cutoff_blocks_puts_only(monkeypatch):
     assert nodes.put_cutoff_refusal(True) is None                 # calls never blocked
     monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_END", "23:59")
     assert nodes.put_cutoff_refusal(False) is None
+
+
+def test_extreme_filter_blocks_chasing_calls_at_the_high_and_puts_at_the_low(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_EXTREME_PCT", 0.0)
+    assert nodes.extreme_refusal(True, {"range_pos": 95.0, "day_range": 5.0}) is None     # off
+    monkeypatch.setattr(nodes, "BAND_TOUCH_EXTREME_PCT", 10.0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_EXTREME_MIN_RANGE", 1.5)
+    assert nodes.extreme_refusal(True, {"range_pos": 93.0, "day_range": 5.0})      # 12:55 call
+    assert nodes.extreme_refusal(False, {"range_pos": 8.0, "day_range": 5.0})      # 10:33 put
+    assert nodes.extreme_refusal(True, {"range_pos": 89.0, "day_range": 5.0}) is None   # 12:26 winner
+    assert nodes.extreme_refusal(False, {"range_pos": 17.0, "day_range": 5.0}) is None  # 09:59 winner
+    assert nodes.extreme_refusal(True, {"range_pos": 95.0, "day_range": 0.8}) is None   # range too small
+    assert nodes.extreme_refusal(True, {}) is None
+
+
+def test_band_touch_reports_the_position_in_the_regular_session_range(monkeypatch):
+    from trading_engine import nodes
+    idx = pd.date_range("2026-11-30 04:00", periods=400, freq="1min", tz="America/New_York")
+    closes = [650.0 + 0.01 * i for i in range(400)]
+    bars = pd.DataFrame({"Close": closes, "High": [c + 0.1 for c in closes],
+                         "Low": [c - 0.1 for c in closes]}, index=idx)
+    monkeypatch.setattr(nodes, "fetch_qqq_bars", lambda **k: bars)
+    monkeypatch.setattr(nodes, "fetch_qqq_spot", lambda: closes[-1])
+    import trading_engine.data_feed as df
+    monkeypatch.setattr(df, "_tradier_quote", lambda s: {"last": closes[-1]})
+    tb = nodes._band_touch()
+    reg_lo = min(c - 0.1 for c, t in zip(closes, idx) if t.time() >= pd.Timestamp("09:30").time())
+    assert tb["day_range"] > 0 and 0 <= tb["range_pos"] <= 100
+    assert abs((closes[-1] - reg_lo) - tb["range_pos"] / 100 * tb["day_range"]) < 0.5

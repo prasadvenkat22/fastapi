@@ -222,6 +222,24 @@ BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT",
 BAND_TOUCH_PUT_END = os.getenv("TRADING_BAND_TOUCH_PUT_END", "16:00") or "16:00"
 
 
+# Chasing filter (0 = off): no call within this % of the day's HIGH and no put within this % of
+# the day's LOW (position in the regular-session range). Skipped while the range is under
+# EXTREME_MIN_RANGE dollars, when every price is "at an extreme".
+BAND_TOUCH_EXTREME_PCT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_PCT", "0") or 0)
+BAND_TOUCH_EXTREME_MIN_RANGE = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "1.5") or 0)
+
+
+def extreme_refusal(bullish: bool, tb: dict) -> "str | None":
+    pos, rng = tb.get("range_pos"), tb.get("day_range")
+    if BAND_TOUCH_EXTREME_PCT <= 0 or pos is None or rng is None or rng < BAND_TOUCH_EXTREME_MIN_RANGE:
+        return None
+    if bullish and pos >= 100.0 - BAND_TOUCH_EXTREME_PCT:
+        return f"call refused: QQQ is at {pos:.0f}% of the day's range (top {BAND_TOUCH_EXTREME_PCT:g}%), chasing the high"
+    if not bullish and pos <= BAND_TOUCH_EXTREME_PCT:
+        return f"put refused: QQQ is at {pos:.0f}% of the day's range (bottom {BAND_TOUCH_EXTREME_PCT:g}%), chasing the low"
+    return None
+
+
 def put_cutoff_refusal(bullish: bool) -> "str | None":
     if bullish:
         return None
@@ -268,6 +286,13 @@ def _band_touch() -> "dict | None":
         except Exception:
             spot = None
         spot = spot or float(fetch_qqq_spot())
+        try:
+            reg = bars[bars.index.tz_convert(NY).time >= datetime(2000, 1, 1, 9, 30).time()]
+            day_hi, day_lo = max(float(reg["High"].max()), spot), min(float(reg["Low"].min()), spot)
+            day_range = day_hi - day_lo
+            range_pos = (spot - day_lo) / day_range * 100.0 if day_range > 0 else None
+        except Exception:
+            day_range = range_pos = None
         k = effective_band_sd(close)
         upper, lower = mid + k * sd, mid - k * sd
         touch = "LOWER" if spot <= lower else ("UPPER" if spot >= upper else None)
@@ -323,7 +348,7 @@ def _band_touch() -> "dict | None":
                 logger.info("EMA9 slope %+.3f (prev %+.3f over %d min) -> %s signal.",
                             s_now, s_prev, nb, ema_signal)
         return {"spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch,
-                "ema_signal": ema_signal, "slope": slope, "macd_hist": hist, "macd_hist_prev": hist_prev}
+                "ema_signal": ema_signal, "range_pos": range_pos, "day_range": day_range, "slope": slope, "macd_hist": hist, "macd_hist_prev": hist_prev}
     except Exception:
         logger.exception("Band touch: could not read the 1-minute band.")
         return None
@@ -1364,6 +1389,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 pass
             elif put_cutoff_refusal(_bull):
                 logger.info("Band touch: %s", put_cutoff_refusal(_bull))
+            elif extreme_refusal(_bull, tb):
+                logger.info("Band touch: %s", extreme_refusal(_bull, tb))
             elif macro_refusal(_bull, state):
                 logger.info("Band touch: %s", macro_refusal(_bull, state))
             elif trend_refusal(_bull, tb):

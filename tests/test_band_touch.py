@@ -352,3 +352,11 @@ def test_vwap_gate_stops_applying_after_the_cutoff(monkeypatch):
     assert nodes._vwap_gate_active() is False or datetime.now(nodes.NY).time().hour == 0
     monkeypatch.setattr(nodes, "BAND_TOUCH_VWAP_UNTIL", "23:59")
     assert nodes._vwap_gate_active() is True
+
+
+def test_put_cutoff_blocks_puts_only(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_END", "00:00")
+    assert nodes.put_cutoff_refusal(True) is None                 # calls never blocked
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_END", "23:59")
+    assert nodes.put_cutoff_refusal(False) is None

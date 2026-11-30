@@ -217,6 +217,24 @@ _news_cache: dict = {}
 BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "0") or 0)
 
 
+# No NEW put spreads after this time (ET, HH:MM): late-day gamma makes a short-dated QQQ put
+# spread swing too hard. Calls are unaffected. 16:00 = no cutoff.
+BAND_TOUCH_PUT_END = os.getenv("TRADING_BAND_TOUCH_PUT_END", "16:00") or "16:00"
+
+
+def put_cutoff_refusal(bullish: bool) -> "str | None":
+    if bullish:
+        return None
+    try:
+        h, m = BAND_TOUCH_PUT_END.split(":")
+        now = datetime.now(NY)
+        if now.time() > now.replace(hour=int(h), minute=int(m)).time():
+            return f"no new put spreads after {BAND_TOUCH_PUT_END} ET (late-day gamma)"
+    except Exception:
+        return None
+    return None
+
+
 def _vwap_gate_active() -> bool:
     """True while the clock (ET) is at or before TRADING_BAND_TOUCH_VWAP_UNTIL."""
     try:
@@ -1344,6 +1362,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 pass
             elif blocked_direction() == ("bullish" if _bull else "bearish"):
                 pass
+            elif put_cutoff_refusal(_bull):
+                logger.info("Band touch: %s", put_cutoff_refusal(_bull))
             elif macro_refusal(_bull, state):
                 logger.info("Band touch: %s", macro_refusal(_bull, state))
             elif trend_refusal(_bull, tb):

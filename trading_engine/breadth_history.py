@@ -43,6 +43,8 @@ NY = ZoneInfo("America/New_York")
 # scheduler's 5-minute cadence this is ~6 readings; it is time-based rather
 # than count-based so a manually triggered cycle can't shrink the window.
 RECENT_WINDOW_MINUTES = float(os.getenv("TRADING_BREADTH_WINDOW_MINUTES", "30"))
+# ADDQ direction gate (0 = off): minutes back to compare the current reading with.
+ADDQ_SLOPE_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "0") or 0)
 
 
 @dataclass
@@ -55,6 +57,7 @@ class BreadthTrend:
     drawdown_from_session_peak: float  # current - session peak; always <= 0
     drawdown_from_recent_peak: float   # current - recent peak; always <= 0
     reading_count: int                 # readings recorded today, including this one
+    ratio_ago: "float | None" = None   # reading ADDQ_SLOPE_MINUTES ago (None: no history that old)
 
     @property
     def has_history(self) -> bool:
@@ -119,6 +122,12 @@ def record_and_summarize(breadth: MarketBreadth) -> BreadthTrend:
     session_peak_ratio = max(ratios)
     recent_peak_ratio = max(recent_ratios)
 
+    ratio_ago = None
+    if ADDQ_SLOPE_MINUTES > 0:
+        cutoff = readings[-1][1] - timedelta(minutes=ADDQ_SLOPE_MINUTES)
+        older = [r for r, ts in readings if ts <= cutoff]
+        ratio_ago = older[-1] if older else None
+
     return BreadthTrend(
         net_ratio=net_ratio,
         session_open_ratio=session_open_ratio,
@@ -128,4 +137,5 @@ def record_and_summarize(breadth: MarketBreadth) -> BreadthTrend:
         drawdown_from_session_peak=net_ratio - session_peak_ratio,
         drawdown_from_recent_peak=net_ratio - recent_peak_ratio,
         reading_count=len(ratios),
+        ratio_ago=ratio_ago,
     )

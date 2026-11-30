@@ -308,3 +308,27 @@ def test_addq_gate_refuses_puts_into_positive_breadth_and_calls_into_negative(mo
     assert nodes.addq_refusal(True, down) is not None       # call into net-negative breadth
     assert nodes.addq_refusal(False, down) is None
     assert nodes.addq_refusal(False, {}) is None            # a missing reading never blocks
+
+
+def test_addq_direction_gate_needs_rising_for_calls_and_falling_for_puts(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_LEVEL", 0.0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_SLOPE_MIN", 0.01)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_SLOPE_MINUTES", 0.0)
+    flat_down = {"breadth_net_ratio": -0.11, "breadth_ratio_ago": -0.10}
+    assert nodes.addq_refusal(False, {"breadth_net_ratio": 0.0}) is None   # off
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_SLOPE_MINUTES", 30.0)
+    rising = {"breadth_net_ratio": -0.05, "breadth_ratio_ago": -0.15}
+    falling = {"breadth_net_ratio": -0.20, "breadth_ratio_ago": -0.10}
+    assert nodes.addq_refusal(True, rising) is None
+    assert nodes.addq_refusal(False, rising) is not None      # put while ADDQ climbs
+    assert nodes.addq_refusal(False, falling) is None
+    assert nodes.addq_refusal(True, falling) is not None      # call while ADDQ drops
+    assert nodes.addq_refusal(False, flat_down) is not None   # -0.01 is inside the dead band
+    assert nodes.addq_refusal(True, {"breadth_net_ratio": 0.1}) is not None   # no history yet
+
+
+def test_state_schema_carries_every_key_the_gates_read():
+    from trading_engine.state import TradingState
+    for k in ("breadth_net_ratio", "breadth_ratio_ago"):
+        assert k in TradingState.__annotations__

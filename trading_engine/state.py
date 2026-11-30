@@ -28,6 +28,7 @@ class TradingState(TypedDict):
     breadth_advancers: int
     breadth_decliners: int
     breadth_net_ratio: float   # addq / basket size
+    breadth_ratio_ago: float   # the same ratio ADDQ_SLOPE_MINUTES ago (absent when no history)
     breadth_drawdown: float    # net ratio, down from the recent window's peak
     breadth_collapsing: bool   # drawdown past the collapse threshold
     market_sentiment: str      # 'GOOD' or 'BAD'

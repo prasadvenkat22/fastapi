@@ -259,6 +259,10 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BAND_TOUCH_SMA_SLOPE_BARS", "EMA9/SMA20 regime: 20-SMA window", G_ENGINE, "int", "0",
             "Minutes over which the 20-SMA must be rising (call) or falling (put). 0 = the EMA9 window.",
             "min", 0, 30),
+    Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "Band touch: ADDQ direction minutes", G_ENGINE, "float", "0",
+            "0 = off. A call needs ADDQ rising and a put needs ADDQ falling over this many minutes."),
+    Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "Band touch: ADDQ direction min move", G_ENGINE, "float", "0.01",
+            "Smallest net-ratio change (-1..+1) that counts as rising or falling."),
     Setting("TRADING_BAND_TOUCH_ADDQ_LEVEL", "Band touch: ADDQ level gate", G_ENGINE, "float", "0",
             "No put while net advancers/decliners (-1..+1) is above +this, no call while it is below "
             "-this. 0 = off. Replay (19 sessions) held up in both halves at 0.3.", "x basket", 0, 1),

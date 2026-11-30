@@ -194,6 +194,10 @@ BAND_TOUCH_MACRO_GATE = os.getenv("TRADING_BAND_TOUCH_MACRO_GATE", "false").lowe
 # ADDQ level gate (0 = off). Net advancers over the basket, as a share of it (-1..+1): no put while
 # it is above +LEVEL, no call while it is below -LEVEL. Replay, 19 sessions: +0.3 held up in both halves.
 BAND_TOUCH_ADDQ_LEVEL = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_LEVEL", "0"))
+# ADDQ direction gate: a call needs ADDQ UP and a put needs ADDQ DOWN by more than this much
+# (net ratio) over TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES (read in breadth_history). 0 minutes = off.
+BAND_TOUCH_ADDQ_SLOPE_MIN = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "0.01") or 0)
+BAND_TOUCH_ADDQ_SLOPE_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "0") or 0)
 BAND_TOUCH_MACRO_YIELD_BPS = float(os.getenv("TRADING_BAND_TOUCH_MACRO_YIELD_BPS", "2") or 2)
 BAND_TOUCH_MACRO_OIL_PCT = float(os.getenv("TRADING_BAND_TOUCH_MACRO_OIL_PCT", "0.5") or 0.5)
 BAND_TOUCH_MACD_CHECK = os.getenv("TRADING_BAND_TOUCH_MACD_CHECK", "false").lower() == "true"
@@ -1054,6 +1058,8 @@ async def market_signals_agent(state: TradingState) -> dict:
         "breadth_decliners": int(breadth.decliners),
         "breadth_basket": int(breadth.basket_size),
         "breadth_net_ratio": round(breadth_trend.net_ratio, 4),
+        **({"breadth_ratio_ago": round(breadth_trend.ratio_ago, 4)}
+           if breadth_trend.ratio_ago is not None else {}),
         "breadth_drawdown": round(breadth_trend.drawdown_from_recent_peak, 4),
         "breadth_collapsing": bool(breadth_is_collapsing),
         # 3. Previously generated and discarded every cycle. Logged now so a
@@ -1153,6 +1159,15 @@ def addq_refusal(bullish: bool, state: dict) -> "str | None":
     """No put while breadth is net positive, no call while it is net negative (0 = off)."""
     lvl = BAND_TOUCH_ADDQ_LEVEL
     r = addq_ratio(state)
+    if r is not None and BAND_TOUCH_ADDQ_SLOPE_MINUTES > 0:
+        ago = state.get("breadth_ratio_ago")
+        if ago is None:
+            return f"ADDQ direction unknown: under {BAND_TOUCH_ADDQ_SLOPE_MINUTES:g} min of readings"
+        d = r - float(ago)
+        if bullish and d <= BAND_TOUCH_ADDQ_SLOPE_MIN:
+            return f"ADDQ {d:+.2f} over {BAND_TOUCH_ADDQ_SLOPE_MINUTES:g} min is not rising: no call"
+        if not bullish and d >= -BAND_TOUCH_ADDQ_SLOPE_MIN:
+            return f"ADDQ {d:+.2f} over {BAND_TOUCH_ADDQ_SLOPE_MINUTES:g} min is not falling: no put"
     if lvl <= 0 or r is None:
         return None
     if bullish and r < -lvl:

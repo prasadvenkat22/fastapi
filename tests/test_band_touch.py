@@ -298,8 +298,8 @@ def test_sma_slope_window_is_separate_from_the_ema_window(monkeypatch):
 
 def test_addq_gate_refuses_puts_into_positive_breadth_and_calls_into_negative(monkeypatch):
     from trading_engine import nodes
-    up = {"breadth_addq": 18.0, "breadth_basket": 40}     # +0.45, Friday 10:00
-    down = {"breadth_addq": -18.0, "breadth_basket": 40}
+    up = {"breadth_net_ratio": 0.45}     # +0.45, Friday 10:00
+    down = {"breadth_net_ratio": -0.45}
     monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_LEVEL", 0.0)
     assert nodes.addq_refusal(False, up) is None            # off by default
     monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_LEVEL", 0.3)

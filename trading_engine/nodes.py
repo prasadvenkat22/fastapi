@@ -1143,8 +1143,10 @@ def entry_touch(tb: "dict | None") -> "str | None":
 
 def addq_ratio(state: dict) -> "float | None":
     """Net advancers over the basket, -1..+1, or None when the reading is missing."""
-    n = state.get("breadth_basket") or 0
-    return None if not n or state.get("breadth_addq") is None else float(state["breadth_addq"]) / n
+    # breadth_net_ratio is in the TradingState schema (addq / basket size); a key outside the
+    # schema is dropped by the graph, which silently turned this gate off.
+    r = state.get("breadth_net_ratio")
+    return None if r is None else float(r)
 
 
 def addq_refusal(bullish: bool, state: dict) -> "str | None":

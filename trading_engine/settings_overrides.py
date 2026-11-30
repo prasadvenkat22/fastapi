@@ -99,8 +99,8 @@ REGISTRY: tuple[Setting, ...] = (
             "power. One stop-out can exceed the daily-loss limit and halt the day."),
     Setting("TRADING_MAX_ENTRIES_QQQ_0DTE", "QQQ 0DTE: entries per day", G_BUCKETS, "int", "0",
             "Most entries the engine makes in one session. 0 = no cap.", "", 0, 50),
-    Setting("TRADING_BAND_TOUCH_START", "Band touch: from", G_BUCKETS, "time", "09:45", "First entry time (ET)."),
-    Setting("TRADING_BAND_TOUCH_END", "Band touch: until", G_BUCKETS, "time", "15:00", "Last entry time (ET). Entries after 14:00 are allowed only here."),
+    Setting("TRADING_BAND_TOUCH_START", "Entries start (ET)", G_BUCKETS, "time", "09:45", "First entry time (ET)."),
+    Setting("TRADING_BAND_TOUCH_END", "Entries end (ET)", G_BUCKETS, "time", "15:00", "Last entry time (ET). Entries after 14:00 are allowed only here."),
     Setting("TRADING_BAND_TOUCH_WIDTH", "Band touch: spread width (morning)", G_BUCKETS, "float", "3",
             "Strike width of the in-the-money debit spread, before the afternoon time below.", "$", 1, 10),
     Setting("TRADING_BAND_TOUCH_WIDTH_PM", "Band touch: spread width (afternoon)", G_BUCKETS, "float", "2",
@@ -630,8 +630,8 @@ _CARDS: dict[str, tuple] = {
 }
 _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_BAND_TOUCH_SD": ("qqq", 41, "Bollinger band: width (SD)"),
-    "TRADING_BAND_TOUCH_START": ("qqq", 42, "Bollinger band: from"),
-    "TRADING_BAND_TOUCH_END": ("qqq", 43, "Bollinger band: until"),
+    "TRADING_BAND_TOUCH_START": ("qqq", 42, "Entries start (ET)"),
+    "TRADING_BAND_TOUCH_END": ("qqq", 43, "Entries end (ET)"),
     "TRADING_BAND_TOUCH_WIDTH": ("qqq", 44, "Spread width (morning)"),
     "TRADING_BAND_TOUCH_WIDTH_PM": ("qqq", 49, "Spread width (afternoon)"),
     "TRADING_BAND_TOUCH_PM_FROM": ("qqq", 76, "Afternoon width from"),

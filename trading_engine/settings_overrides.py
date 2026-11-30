@@ -264,7 +264,7 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "Band touch: ADDQ direction min move", G_ENGINE, "float", "0.01",
             "Smallest net-ratio change (-1..+1) that counts as rising or falling."),
     Setting("TRADING_BAND_TOUCH_VWAP_UNTIL", "Band touch: VWAP gate until (ET)", G_ENGINE, "time", "16:00",
-            "The VWAP slope gate applies only up to this time; after it, entries ignore VWAP. 16:00 = all day."),
+            "Calls only: the VWAP slope gate applies up to this time, then calls ignore VWAP. Puts always keep it. 16:00 = all day."),
     Setting("TRADING_BAND_TOUCH_PUT_END", "Band touch: last new put spread (ET)", G_ENGINE, "time", "16:00",
             "No new put spreads after this time (late-day gamma). Calls are unaffected. 16:00 = no cutoff."),
     Setting("TRADING_BAND_TOUCH_PREMARKET", "Band touch: use pre-market bars", G_ENGINE, "bool", "false",

@@ -44,6 +44,9 @@ NY = ZoneInfo("America/New_York")
 # than count-based so a manually triggered cycle can't shrink the window.
 RECENT_WINDOW_MINUTES = float(os.getenv("TRADING_BREADTH_WINDOW_MINUTES", "30"))
 # ADDQ direction gate (0 = off): minutes back to compare the current reading with.
+# Early session: before a full window of readings exists, compare with the oldest reading once it
+# is at least this many minutes old (0 = refuse until the full window exists).
+ADDQ_PARTIAL_MIN_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_PARTIAL_MIN", "0") or 0)
 ADDQ_SLOPE_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "0") or 0)
 
 
@@ -126,7 +129,10 @@ def record_and_summarize(breadth: MarketBreadth) -> BreadthTrend:
     if ADDQ_SLOPE_MINUTES > 0:
         cutoff = readings[-1][1] - timedelta(minutes=ADDQ_SLOPE_MINUTES)
         older = [r for r, ts in readings if ts <= cutoff]
-        ratio_ago = older[-1] if older else None
+        if older:
+            ratio_ago = older[-1]
+        elif ADDQ_PARTIAL_MIN_MINUTES > 0 and                 (readings[-1][1] - readings[0][1]).total_seconds() / 60.0 >= ADDQ_PARTIAL_MIN_MINUTES:
+            ratio_ago = readings[0][0]        # early session: the oldest reading there is
 
     return BreadthTrend(
         net_ratio=net_ratio,

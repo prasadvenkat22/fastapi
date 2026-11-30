@@ -332,3 +332,14 @@ def test_state_schema_carries_every_key_the_gates_read():
     from trading_engine.state import TradingState
     for k in ("breadth_net_ratio", "breadth_ratio_ago"):
         assert k in TradingState.__annotations__
+
+
+def test_premarket_flag_is_passed_to_the_bar_fetch(monkeypatch):
+    from trading_engine import nodes
+    seen = {}
+    closes = [700.0 + 0.1 * i for i in range(40)]
+    monkeypatch.setattr(nodes, "fetch_qqq_bars", lambda **k: (seen.update(k), _bars(closes))[1])
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PREMARKET", True)
+    monkeypatch.setattr(nodes, "fetch_qqq_spot", lambda: 704.0)
+    nodes._band_touch()
+    assert seen.get("prepost") is True

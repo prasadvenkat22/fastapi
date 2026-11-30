@@ -196,6 +196,9 @@ BAND_TOUCH_MACRO_GATE = os.getenv("TRADING_BAND_TOUCH_MACRO_GATE", "false").lowe
 BAND_TOUCH_ADDQ_LEVEL = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_LEVEL", "0"))
 # ADDQ direction gate: a call needs ADDQ UP and a put needs ADDQ DOWN by more than this much
 # (net ratio) over TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES (read in breadth_history). 0 minutes = off.
+# Pre-market bars (from 04:00) feed the 1-minute band and the EMA9/SMA20 regime, so signals exist
+# from the open instead of ~09:57. Same bars, a continuous series; the volume is thin.
+BAND_TOUCH_PREMARKET = os.getenv("TRADING_BAND_TOUCH_PREMARKET", "false").lower() == "true"
 BAND_TOUCH_ADDQ_SLOPE_MIN = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "0.01") or 0)
 BAND_TOUCH_ADDQ_SLOPE_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "0") or 0)
 BAND_TOUCH_MACRO_YIELD_BPS = float(os.getenv("TRADING_BAND_TOUCH_MACRO_YIELD_BPS", "2") or 2)
@@ -221,7 +224,7 @@ def _band_touch() -> "dict | None":
     None when the data is missing -- which means no entry and no band exit.
     """
     try:
-        bars = fetch_qqq_bars(period="1d", interval="1m")
+        bars = fetch_qqq_bars(period="1d", interval="1m", prepost=BAND_TOUCH_PREMARKET)
         close = bars["Close"].astype(float)
         if len(close) < BAND_TOUCH_PERIOD:
             return None

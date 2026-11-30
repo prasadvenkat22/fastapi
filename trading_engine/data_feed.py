@@ -198,14 +198,14 @@ def _drop_forming_bar(bars: pd.DataFrame, interval: str) -> pd.DataFrame:
     return bars
 
 
-def fetch_qqq_bars(period: str = "5d", interval: str = None) -> pd.DataFrame:
+def fetch_qqq_bars(period: str = "5d", interval: str = None, prepost: bool = False) -> pd.DataFrame:
     """Intraday QQQ bars via yfinance at BAR_INTERVAL, closed bars only.
 
     Columns: Open, High, Low, Close, Volume. See BAR_CLOSE_ONLY above for why
     the in-progress bar is dropped.
     """
     interval = interval or BAR_INTERVAL
-    bars = yf.Ticker("QQQ").history(period=period, interval=interval)
+    bars = yf.Ticker("QQQ").history(period=period, interval=interval, prepost=prepost)
     if bars.empty:
         raise RuntimeError("yfinance returned no QQQ bars — market may be closed or the symbol is unavailable.")
     if BAR_CLOSE_ONLY:
@@ -303,6 +303,11 @@ def _tradier_session_vwap() -> "float | None":
         return None
 
 
+# Early session: when fewer than `bars` VWAP points exist, use the span available once it has at
+# least this many (0 = refuse until the full window exists).
+VWAP_PARTIAL_MIN_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_VWAP_PARTIAL_MIN", "0") or 0))
+
+
 def fetch_qqq_vwap_slope(bars: int) -> "float | None":
     """Change in QQQ's session VWAP over the last `bars` CLOSED 1-minute bars, in dollars.
 
@@ -337,6 +342,8 @@ def fetch_qqq_vwap_slope(bars: int) -> "float | None":
                 num += float(vwap) * float(vol)
                 den += float(vol)
             cum.append(num / den if den > 0 else None)
+        if len(cum) <= bars and VWAP_PARTIAL_MIN_BARS and len(cum) > VWAP_PARTIAL_MIN_BARS:
+            bars = len(cum) - 1               # early session: the slope over the bars that exist
         if len(cum) <= bars or cum[-1] is None or cum[-1 - bars] is None:
             return None
         return cum[-1] - cum[-1 - bars]

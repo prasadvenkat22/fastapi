@@ -202,6 +202,7 @@ BAND_TOUCH_ADDQ_LEVEL = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_LEVEL", "0"))
 # Pre-market bars (from 04:00) feed the 1-minute band and the EMA9/SMA20 regime, so signals exist
 # from the open instead of ~09:57. Same bars, a continuous series; the volume is thin.
 BAND_TOUCH_PREMARKET = os.getenv("TRADING_BAND_TOUCH_PREMARKET", "false").lower() == "true"
+BAND_TOUCH_ADDQ_ENTRY_MIN = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_ENTRY_MIN", "0") or 0)
 BAND_TOUCH_ADDQ_SLOPE_MIN = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "0.01") or 0)
 BAND_TOUCH_ADDQ_SLOPE_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "0") or 0)
 BAND_TOUCH_MACRO_YIELD_BPS = float(os.getenv("TRADING_BAND_TOUCH_MACRO_YIELD_BPS", "2") or 2)
@@ -1226,6 +1227,12 @@ def addq_refusal(bullish: bool, state: dict) -> "str | None":
             return f"ADDQ {d:+.2f} over {BAND_TOUCH_ADDQ_SLOPE_MINUTES:g} min is not rising: no call"
         if not bullish and d >= -BAND_TOUCH_ADDQ_SLOPE_MIN:
             return f"ADDQ {d:+.2f} over {BAND_TOUCH_ADDQ_SLOPE_MINUTES:g} min is not falling: no put"
+    if r is not None and BAND_TOUCH_ADDQ_ENTRY_MIN > 0:
+        m = BAND_TOUCH_ADDQ_ENTRY_MIN
+        if bullish and r < m:
+            return f"ADDQ {r:+.2f} is under +{m:g}: breadth is not bullish enough, no call"
+        if not bullish and r > -m:
+            return f"ADDQ {r:+.2f} is over -{m:g}: breadth is not bearish enough, no put"
     if lvl <= 0 or r is None:
         return None
     if bullish and r < -lvl:

@@ -390,3 +390,17 @@ def test_band_touch_reports_the_position_in_the_regular_session_range(monkeypatc
     reg_lo = min(c - 0.1 for c, t in zip(closes, idx) if t.time() >= pd.Timestamp("09:30").time())
     assert tb["day_range"] > 0 and 0 <= tb["range_pos"] <= 100
     assert abs((closes[-1] - reg_lo) - tb["range_pos"] / 100 * tb["day_range"]) < 0.5
+
+
+def test_addq_entry_min_needs_real_breadth_in_the_trade_direction(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_LEVEL", 0.0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_SLOPE_MINUTES", 0.0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_ENTRY_MIN", 0.10)
+    flat, up, down = {"breadth_net_ratio": -0.01}, {"breadth_net_ratio": 0.13}, {"breadth_net_ratio": -0.2}
+    assert nodes.addq_refusal(False, flat) is not None      # Dec 1 10:15 put at -0.01
+    assert nodes.addq_refusal(False, up) is not None        # Dec 1 10:12 put at +0.13
+    assert nodes.addq_refusal(False, down) is None
+    assert nodes.addq_refusal(True, flat) is not None
+    assert nodes.addq_refusal(True, up) is None
+    assert nodes.addq_refusal(True, {}) is None             # a missing reading never blocks

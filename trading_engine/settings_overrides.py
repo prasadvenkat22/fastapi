@@ -261,6 +261,8 @@ REGISTRY: tuple[Setting, ...] = (
             "min", 0, 30),
     Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "Band touch: ADDQ direction minutes", G_ENGINE, "float", "0",
             "0 = off. A call needs ADDQ rising and a put needs ADDQ falling over this many minutes."),
+    Setting("TRADING_BAND_TOUCH_ADDQ_ENTRY_MIN", "Band touch: ADDQ needed to enter", G_ENGINE, "float", "0",
+            "0 = off. A call needs ADDQ (net ratio, -1..+1) at or above +this, a put at or below -this."),
     Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "Band touch: ADDQ direction min move", G_ENGINE, "float", "0.01",
             "Smallest net-ratio change (-1..+1) that counts as rising or falling."),
     Setting("TRADING_BAND_TOUCH_VWAP_UNTIL", "Band touch: VWAP gate until (ET)", G_ENGINE, "time", "16:00",

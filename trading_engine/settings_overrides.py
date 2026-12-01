@@ -276,6 +276,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BAND_TOUCH_EXTREME_PCT", "Band touch: no chasing the day's extreme (%)", G_ENGINE, "float", "0",
             "0 = off. No call in the top this-many % of the day's range and no put in the bottom this-many %.",
             "%", 0, 50),
+    Setting("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "Band touch: strong breadth skips the extreme filter", G_ENGINE, "float", "0",
+            "0 = off. When ADDQ is at or above +this for a call (or at or below -this for a put), the chasing filter "
+            "does not apply: a strong trend keeps making new highs/lows.", "ratio", 0, 1),
     Setting("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "Band touch: chasing filter min day range ($)", G_ENGINE, "float", "1.5",
             "The chasing filter waits until the day's range is at least this many dollars."),
     Setting("TRADING_BAND_TOUCH_PREMARKET", "Band touch: use pre-market bars", G_ENGINE, "bool", "false",

@@ -404,3 +404,15 @@ def test_addq_entry_min_needs_real_breadth_in_the_trade_direction(monkeypatch):
     assert nodes.addq_refusal(True, flat) is not None
     assert nodes.addq_refusal(True, up) is None
     assert nodes.addq_refusal(True, {}) is None             # a missing reading never blocks
+
+
+def test_extreme_filter_is_skipped_when_breadth_is_strong(monkeypatch):
+    monkeypatch.setattr(nodes, "BAND_TOUCH_EXTREME_PCT", 10.0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_EXTREME_ADDQ_EXEMPT", 0.15)
+    tb = {"range_pos": 98.0, "day_range": 5.0}
+    assert nodes.extreme_refusal(True, tb, {"breadth_net_ratio": 0.10})        # weak breadth: still refused
+    assert nodes.extreme_refusal(True, tb, {"breadth_net_ratio": 0.20}) is None  # Dec 1 afternoon, ADDQ +0.15..+0.23
+    assert nodes.extreme_refusal(True, tb, {}) 
+    low = {"range_pos": 3.0, "day_range": 5.0}
+    assert nodes.extreme_refusal(False, low, {"breadth_net_ratio": -0.2}) is None
+    assert nodes.extreme_refusal(False, low, {"breadth_net_ratio": 0.2})

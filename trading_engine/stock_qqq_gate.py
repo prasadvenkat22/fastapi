@@ -79,8 +79,12 @@ def addq_refusal(bullish: bool, r: "float | None", ago: "float | None") -> "str 
     return None
 
 
-def extreme_refusal(bullish: bool, spot: float, day_hi: float, day_lo: float) -> "str | None":
+def extreme_refusal(bullish: bool, spot: float, day_hi: float, day_lo: float,
+                    r: "float | None" = None) -> "str | None":
     pct = _f("TRADING_BAND_TOUCH_EXTREME_PCT", "0")
+    ex = _f("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "0")
+    if ex > 0 and r is not None and ((bullish and r >= ex) or (not bullish and r <= -ex)):
+        return None                                    # strong breadth: a trend keeps making new extremes
     rng = day_hi - day_lo
     if pct <= 0 or rng <= 0 or rng < spot * 0.003:     # ~0.3% of price: no range worth reading yet
         return None
@@ -166,15 +170,15 @@ def gate(sym: str, bullish: bool, now: "datetime | None" = None) -> "tuple[bool,
     if sig != want:
         return False, f"EMA9/SMA20 regime is {sig or 'flat'}, needs {want}"
     spot = float(close.iloc[-1])
+    r, ago = breadth_readings()
     try:
         reg = bars[bars.index.tz_convert(NY).time >= datetime(2000, 1, 1, 9, 30).time()]
         hi, lo = max(float(reg["High"].max()), spot), min(float(reg["Low"].min()), spot)
-        why = extreme_refusal(bullish, spot, hi, lo)
+        why = extreme_refusal(bullish, spot, hi, lo, r)
         if why:
             return False, why
     except Exception:
         return False, "day range unreadable"
-    r, ago = breadth_readings()
     why = addq_refusal(bullish, r, ago)
     if why:
         return False, why

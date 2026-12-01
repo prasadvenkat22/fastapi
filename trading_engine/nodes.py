@@ -227,13 +227,20 @@ BAND_TOUCH_PUT_END = os.getenv("TRADING_BAND_TOUCH_PUT_END", "16:00") or "16:00"
 # the day's LOW (position in the regular-session range). Skipped while the range is under
 # EXTREME_MIN_RANGE dollars, when every price is "at an extreme".
 BAND_TOUCH_EXTREME_PCT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_PCT", "0") or 0)
+BAND_TOUCH_EXTREME_ADDQ_EXEMPT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "0") or 0)
 BAND_TOUCH_EXTREME_MIN_RANGE = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "1.5") or 0)
 
 
-def extreme_refusal(bullish: bool, tb: dict) -> "str | None":
+def extreme_refusal(bullish: bool, tb: dict, state: "dict | None" = None) -> "str | None":
     pos, rng = tb.get("range_pos"), tb.get("day_range")
     if BAND_TOUCH_EXTREME_PCT <= 0 or pos is None or rng is None or rng < BAND_TOUCH_EXTREME_MIN_RANGE:
         return None
+    ex = BAND_TOUCH_EXTREME_ADDQ_EXEMPT
+    if ex > 0 and state:
+        r = state.get("breadth_net_ratio")
+        # Strong breadth in the trade's direction: a strong trend keeps making new highs/lows.
+        if r is not None and ((bullish and float(r) >= ex) or (not bullish and float(r) <= -ex)):
+            return None
     if bullish and pos >= 100.0 - BAND_TOUCH_EXTREME_PCT:
         return f"call refused: QQQ is at {pos:.0f}% of the day's range (top {BAND_TOUCH_EXTREME_PCT:g}%), chasing the high"
     if not bullish and pos <= BAND_TOUCH_EXTREME_PCT:
@@ -1396,8 +1403,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 pass
             elif put_cutoff_refusal(_bull):
                 logger.info("Band touch: %s", put_cutoff_refusal(_bull))
-            elif extreme_refusal(_bull, tb):
-                logger.info("Band touch: %s", extreme_refusal(_bull, tb))
+            elif extreme_refusal(_bull, tb, state):
+                logger.info("Band touch: %s", extreme_refusal(_bull, tb, state))
             elif macro_refusal(_bull, state):
                 logger.info("Band touch: %s", macro_refusal(_bull, state))
             elif trend_refusal(_bull, tb):

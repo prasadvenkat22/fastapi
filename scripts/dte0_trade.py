@@ -74,6 +74,7 @@ from trading_engine.macro_calendar import (  # noqa: E402
 from trading_engine.data_feed import fetch_option_chain, fetch_spot  # noqa: E402
 from trading_engine.screener import rank  # noqa: E402
 from trading_engine import vwap_gate  # noqa: E402
+from trading_engine import stock_qqq_gate  # noqa: E402
 from trading_engine import weekly_vwap_gate  # noqa: E402
 from trading_engine import options_flow  # noqa: E402
 from trading_engine.symbol_news import (classify_day,  # noqa: E402
@@ -1293,6 +1294,18 @@ def main() -> None:
                 r["_flow"] = vwap_gate.describe(flow)
                 if not ok and gate_mode == "veto":
                     rejects["against the tape (VWAP flow)"] += 1
+                    continue
+            qg_mode = stock_qqq_gate.mode()
+            if qg_mode != "off" and BOOK != "weekly":
+                # THE QQQ ENGINE'S ENTRY RULES, per name: regime, ADDQ, chasing, put cutoff.
+                _bull = r.get("direction") != "bearish"
+                qok, qwhy = stock_qqq_gate.gate(r["sym"], _bull)
+                if (r["sym"], side, "qqq") not in flow_logged:
+                    flow_logged.add((r["sym"], side, "qqq"))
+                    logger.info("%s %s QQQ rules -> %s: %s", r["sym"], side.upper(),
+                                "ok" if qok else ("REFUSED" if qg_mode == "veto" else "would refuse"), qwhy)
+                if not qok and qg_mode == "veto":
+                    rejects["against the QQQ entry rules"] += 1
                     continue
             if BOOK == "weekly" and weekly_vwap_gate.MODE in ("veto", "record"):
                 # THE WEEK'S VWAP, for the book that holds a week -- section

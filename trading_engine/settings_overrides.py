@@ -128,6 +128,10 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_DTE0_MAX_BUDGET", "Single-stock 0DTE budget", G_BUCKETS, "float", "1500",
             "Total the same-day rotation commits per run, split across its max trades.",
             "$", 0, 1_000_000),
+    Setting("TRADING_DTE0_QQQ_GATE", "Single-stock 0DTE: use the QQQ entry rules", G_BUCKETS, "bool", "true",
+            "Same-day single-stock spreads must also pass the QQQ engine's entry logic on that stock: EMA9/SMA20 regime, "
+            "ADDQ minimum and direction, no chasing the day's extreme, no new puts after the put cutoff. "
+            "Uses the Band touch settings above."),
     Setting("TRADING_MAX_TRADES_STOCK_0DTE", "Trades per run", G_BUCKETS, "int", "",
             "Most new spreads one 5-minute run may open. Blank = the cron's --max-trades (4).",
             "", 1, 20, allow_blank=True),

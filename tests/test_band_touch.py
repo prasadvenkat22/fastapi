@@ -416,3 +416,17 @@ def test_extreme_filter_is_skipped_when_breadth_is_strong(monkeypatch):
     low = {"range_pos": 3.0, "day_range": 5.0}
     assert nodes.extreme_refusal(False, low, {"breadth_net_ratio": -0.2}) is None
     assert nodes.extreme_refusal(False, low, {"breadth_net_ratio": 0.2})
+
+
+def test_put_needs_qqq_own_downtrend_and_sma(monkeypatch):
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_TREND_MINUTES", 30)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_SMA", True)
+    # Dec 3 10:40 ET: put at 668.66, QQQ 667.36 thirty minutes earlier, 20-SMA 668.72
+    assert nodes.put_trend_refusal(False, {"spot": 668.66, "px_ago": 667.36, "mid": 668.72})
+    assert nodes.put_trend_refusal(False, {"spot": 666.0, "px_ago": 667.36, "mid": 665.0})     # below ago, above SMA
+    assert nodes.put_trend_refusal(False, {"spot": 664.0, "px_ago": 667.36, "mid": 665.0}) is None
+    assert nodes.put_trend_refusal(False, {"spot": 664.0, "px_ago": None, "mid": 665.0})       # no history: no put
+    assert nodes.put_trend_refusal(True, {"spot": 668.66, "px_ago": 667.36, "mid": 668.72}) is None  # calls unaffected
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_TREND_MINUTES", 0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_SMA", False)
+    assert nodes.put_trend_refusal(False, {"spot": 668.66, "px_ago": 667.36, "mid": 668.72}) is None  # off

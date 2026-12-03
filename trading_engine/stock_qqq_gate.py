@@ -170,6 +170,13 @@ def gate(sym: str, bullish: bool, now: "datetime | None" = None) -> "tuple[bool,
     if sig != want:
         return False, f"EMA9/SMA20 regime is {sig or 'flat'}, needs {want}"
     spot = float(close.iloc[-1])
+    if not bullish:
+        n_min = int(_f("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "0"))
+        if n_min > 0 and (len(close) <= n_min or spot >= float(close.iloc[-1 - n_min])):
+            return False, f"not below its price {n_min} min ago (no downtrend)"
+        p = int(_f("TRADING_BAND_TOUCH_PERIOD", "20"))
+        if os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "false").lower() == "true" and spot >= float(close.iloc[-p:].mean()):
+            return False, "not below its 20-SMA"
     r, ago = breadth_readings()
     try:
         reg = bars[bars.index.tz_convert(NY).time >= datetime(2000, 1, 1, 9, 30).time()]

@@ -278,6 +278,9 @@ REGISTRY: tuple[Setting, ...] = (
             "min", 0, 240),
     Setting("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "Band touch: put needs QQQ below its 20-SMA", G_ENGINE, "bool", "false",
             "A put also needs QQQ under its 1-minute 20-SMA. Calls unaffected."),
+    Setting("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "Band touch: QQQ uptrend lets a call skip ADDQ + chasing (min)", G_ENGINE, "int", "0",
+            "0 = off. A call passes the ADDQ and chasing gates when QQQ is above its price this many minutes ago "
+            "AND above its 20-SMA (breadth can lag a rising index).", "min", 0, 240),
     Setting("TRADING_BAND_TOUCH_EXTREME_PCT", "Band touch: no chasing the day's extreme (%)", G_ENGINE, "float", "0",
             "0 = off. No call in the top this-many % of the day's range and no put in the bottom this-many %.",
             "%", 0, 50),

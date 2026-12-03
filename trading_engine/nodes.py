@@ -229,6 +229,7 @@ BAND_TOUCH_PUT_END = os.getenv("TRADING_BAND_TOUCH_PUT_END", "16:00") or "16:00"
 BAND_TOUCH_EXTREME_PCT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_PCT", "0") or 0)
 BAND_TOUCH_PUT_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "0") or 0))
 BAND_TOUCH_PUT_BELOW_SMA = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "false").lower() == "true"
+BAND_TOUCH_CALL_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "0") or 0))
 BAND_TOUCH_EXTREME_ADDQ_EXEMPT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "0") or 0)
 BAND_TOUCH_EXTREME_MIN_RANGE = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "1.5") or 0)
 
@@ -264,6 +265,15 @@ def put_trend_refusal(bullish: bool, tb: dict) -> "str | None":
     if BAND_TOUCH_PUT_BELOW_SMA and spot is not None and mid is not None and spot >= mid:
         return f"put refused: QQQ {spot:.2f} is not below its 20-SMA {mid:.2f}"
     return None
+
+
+def call_trend_ok(bullish: bool, tb: dict) -> bool:
+    """A call may skip the ADDQ and chasing gates when QQQ's own trend is up: above its price
+    N minutes ago AND above its 20-SMA (breadth can lag an index that keeps rising)."""
+    if not bullish or BAND_TOUCH_CALL_TREND_MINUTES <= 0:
+        return False
+    spot, ago, mid = tb.get("spot"), tb.get("px_up_ago"), tb.get("mid")
+    return None not in (spot, ago, mid) and spot > ago and spot > mid
 
 
 def put_cutoff_refusal(bullish: bool) -> "str | None":
@@ -376,7 +386,10 @@ def _band_touch() -> "dict | None":
         px_ago = None
         if BAND_TOUCH_PUT_TREND_MINUTES > 0 and len(close) > BAND_TOUCH_PUT_TREND_MINUTES:
             px_ago = float(close.iloc[-1 - BAND_TOUCH_PUT_TREND_MINUTES])
-        return {"spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch, "px_ago": px_ago,
+        px_up_ago = None
+        if BAND_TOUCH_CALL_TREND_MINUTES > 0 and len(close) > BAND_TOUCH_CALL_TREND_MINUTES:
+            px_up_ago = float(close.iloc[-1 - BAND_TOUCH_CALL_TREND_MINUTES])
+        return {"px_up_ago": px_up_ago, "spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch, "px_ago": px_ago,
                 "ema_signal": ema_signal, "range_pos": range_pos, "day_range": day_range, "slope": slope, "macd_hist": hist, "macd_hist_prev": hist_prev}
     except Exception:
         logger.exception("Band touch: could not read the 1-minute band.")
@@ -1426,6 +1439,10 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 logger.info("Band touch: %s", put_cutoff_refusal(_bull))
             elif put_trend_refusal(_bull, tb):
                 logger.info("Band touch: %s", put_trend_refusal(_bull, tb))
+            elif call_trend_ok(_bull, tb):
+                logger.info("Band touch: call allowed by QQQ's own uptrend (above %d min ago and the 20-SMA).",
+                            BAND_TOUCH_CALL_TREND_MINUTES)
+                tier, bullish = "TOUCH", _bull
             elif extreme_refusal(_bull, tb, state):
                 logger.info("Band touch: %s", extreme_refusal(_bull, tb, state))
             elif macro_refusal(_bull, state):

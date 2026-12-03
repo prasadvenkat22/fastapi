@@ -430,3 +430,15 @@ def test_put_needs_qqq_own_downtrend_and_sma(monkeypatch):
     monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_TREND_MINUTES", 0)
     monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_SMA", False)
     assert nodes.put_trend_refusal(False, {"spot": 668.66, "px_ago": 667.36, "mid": 668.72}) is None  # off
+
+
+def test_call_trend_ok_needs_price_above_ago_and_sma(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_CALL_TREND_MINUTES", 30)
+    up = {"spot": 670.0, "px_up_ago": 667.0, "mid": 668.0}
+    assert nodes.call_trend_ok(True, up)
+    assert not nodes.call_trend_ok(False, up)
+    assert not nodes.call_trend_ok(True, {**up, "mid": 671.0})
+    assert not nodes.call_trend_ok(True, {**up, "px_up_ago": 671.0})
+    monkeypatch.setattr(nodes, "BAND_TOUCH_CALL_TREND_MINUTES", 0)
+    assert not nodes.call_trend_ok(True, up)

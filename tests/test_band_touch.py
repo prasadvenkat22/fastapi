@@ -442,3 +442,11 @@ def test_call_trend_ok_needs_price_above_ago_and_sma(monkeypatch):
     assert not nodes.call_trend_ok(True, {**up, "px_up_ago": 671.0})
     monkeypatch.setattr(nodes, "BAND_TOUCH_CALL_TREND_MINUTES", 0)
     assert not nodes.call_trend_ok(True, up)
+
+
+def test_put_refused_above_session_open(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_OPEN", True)
+    assert nodes.put_trend_refusal(False, {"spot": 673.0, "day_open": 666.0})
+    assert not nodes.put_trend_refusal(False, {"spot": 665.0, "day_open": 666.0})
+    assert not nodes.put_trend_refusal(True, {"spot": 673.0, "day_open": 666.0})

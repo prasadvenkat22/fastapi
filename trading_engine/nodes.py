@@ -229,6 +229,7 @@ BAND_TOUCH_PUT_END = os.getenv("TRADING_BAND_TOUCH_PUT_END", "16:00") or "16:00"
 BAND_TOUCH_EXTREME_PCT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_PCT", "0") or 0)
 BAND_TOUCH_PUT_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "0") or 0))
 BAND_TOUCH_PUT_BELOW_SMA = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "false").lower() == "true"
+BAND_TOUCH_PUT_BELOW_OPEN = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_OPEN", "false").lower() == "true"
 BAND_TOUCH_CALL_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "0") or 0))
 BAND_TOUCH_EXTREME_ADDQ_EXEMPT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "0") or 0)
 BAND_TOUCH_EXTREME_MIN_RANGE = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "1.5") or 0)
@@ -262,6 +263,9 @@ def put_trend_refusal(bullish: bool, tb: dict) -> "str | None":
         if spot >= ago:
             return (f"put refused: QQQ {spot:.2f} is not below its {ago:.2f} of "
                     f"{BAND_TOUCH_PUT_TREND_MINUTES} min ago (no downtrend)")
+    op = tb.get("day_open")
+    if BAND_TOUCH_PUT_BELOW_OPEN and spot is not None and op is not None and spot >= op:
+        return f"put refused: QQQ {spot:.2f} is above the session open {op:.2f} (rising day)"
     if BAND_TOUCH_PUT_BELOW_SMA and spot is not None and mid is not None and spot >= mid:
         return f"put refused: QQQ {spot:.2f} is not below its 20-SMA {mid:.2f}"
     return None
@@ -326,9 +330,10 @@ def _band_touch() -> "dict | None":
             reg = bars[bars.index.tz_convert(NY).time >= datetime(2000, 1, 1, 9, 30).time()]
             day_hi, day_lo = max(float(reg["High"].max()), spot), min(float(reg["Low"].min()), spot)
             day_range = day_hi - day_lo
+            day_open = float(reg["Open"].iloc[0]) if len(reg) else None
             range_pos = (spot - day_lo) / day_range * 100.0 if day_range > 0 else None
         except Exception:
-            day_range = range_pos = None
+            day_range = range_pos = day_open = None
         k = effective_band_sd(close)
         upper, lower = mid + k * sd, mid - k * sd
         touch = "LOWER" if spot <= lower else ("UPPER" if spot >= upper else None)
@@ -389,7 +394,7 @@ def _band_touch() -> "dict | None":
         px_up_ago = None
         if BAND_TOUCH_CALL_TREND_MINUTES > 0 and len(close) > BAND_TOUCH_CALL_TREND_MINUTES:
             px_up_ago = float(close.iloc[-1 - BAND_TOUCH_CALL_TREND_MINUTES])
-        return {"px_up_ago": px_up_ago, "spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch, "px_ago": px_ago,
+        return {"day_open": day_open, "px_up_ago": px_up_ago, "spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch, "px_ago": px_ago,
                 "ema_signal": ema_signal, "range_pos": range_pos, "day_range": day_range, "slope": slope, "macd_hist": hist, "macd_hist_prev": hist_prev}
     except Exception:
         logger.exception("Band touch: could not read the 1-minute band.")

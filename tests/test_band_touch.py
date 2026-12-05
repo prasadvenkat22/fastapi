@@ -229,7 +229,7 @@ def test_afternoon_width_switches_at_pm_from(monkeypatch):
 
 def test_afternoon_width_settings_are_on_the_qqq_card():
     from trading_engine import settings_overrides as so
-    assert so.BY_KEY["TRADING_BAND_TOUCH_WIDTH"].default == "2"
+    assert so.BY_KEY["TRADING_BAND_TOUCH_WIDTH"].default == "3"
     assert (so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].book, so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].default) == ("qqq", "2")
     assert so.BY_KEY["TRADING_BAND_TOUCH_PM_FROM"].default == "13:00"
 

@@ -458,3 +458,12 @@ def test_call_refused_below_session_open(monkeypatch):
     assert nodes.call_open_refusal(True, {"spot": 656.0, "day_open": 660.0})
     assert not nodes.call_open_refusal(True, {"spot": 661.0, "day_open": 660.0})
     assert not nodes.call_open_refusal(False, {"spot": 656.0, "day_open": 660.0})
+
+
+def test_put_downtrend_skips_addq_like_the_call_uptrend(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_TREND_MINUTES", 30)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_SMA", True)
+    assert nodes.call_trend_ok(False, {})
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_SMA", False)
+    assert not nodes.call_trend_ok(False, {})

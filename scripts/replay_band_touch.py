@@ -87,6 +87,21 @@ class Cfg:
     adq_len: int = 0
     adq_min: float = 0.0
     adq_lvl: float = 9.0                # block a PUT while ADDQ > +lvl, a CALL while < -lvl (9 = off)
+    # Live gate chain (nodes.py): put cutoff, put/call QQQ trend, chasing filter with ADDQ exemption,
+    # ADDQ entry minimum + 30-min direction (skipped on QQQ's own trend), midday pause on a losing day.
+    live_gates: bool = False
+    put_needs_trend: bool = True
+    put_end: str = "14:00"
+    addq_entry_min: float = 0.10
+    addq_slope_min: float = 0.01
+    addq_slope_minutes: int = 30
+    addq_partial_min: int = 5
+    addq_exempt: float = 0.15
+    extreme_pct: float = 10.0
+    extreme_min_range: float = 1.5
+    trend_minutes: int = 30
+    pause_from: str = "12:30"
+    pause_to: str = "13:30"
     invert: bool = False                # flip the EMA-regime side (buy calls on a put signal)
     confirm: float = 10.0               # stop confirmation minutes
     total: bool = False                 # count total minutes past the stop
@@ -294,6 +309,28 @@ def prep(bars: pd.DataFrame, vix: dict) -> list:
 
 
 # ---------------------------------------------------------------- engine
+def load_breadth(days) -> int:
+    """Fill BREADTH from trading_breadth_readings: per bar, the latest net_ratio at or before it."""
+    from config.db_pgrs import SessionLocal
+    from models_pgdb.trading_models import BreadthReading as B
+    db = SessionLocal()
+    try:
+        rows = db.query(B.recorded_at, B.net_ratio).order_by(B.recorded_at).all()
+    finally:
+        db.close()
+    ts = np.array([r[0].timestamp() for r in rows]); vals = np.array([float(r[1]) for r in rows])
+    n = 0
+    for d in days:
+        out = np.full(len(d.t), np.nan)
+        for k, t in enumerate(d.t):
+            j = int(np.searchsorted(ts, t.timestamp() + 6, side="right")) - 1
+            if j >= 0 and t.timestamp() + 6 - ts[j] <= 180:
+                out[k] = vals[j]
+        if not np.isnan(out).all():
+            BREADTH[d.d] = out; n += 1
+    return n
+
+
 def _hm(s: str) -> dtime:
     h, m = s.split(":")
     return dtime(int(h), int(m))
@@ -355,6 +392,7 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
     pos = None
     last = None          # (closed_at, pnl, call)
     entries = streak = 0
+    day_pnl = 0.0
     rev = None           # [call, first_touch_i, last_touch_i] while a reversal entry waits
     start, end, fc = _hm(cfg.start), _hm(cfg.end), dtime(15, 45)
     half = COST_HALF if fills == "cost" else 0.0
@@ -362,9 +400,10 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
     arm = cfg.lock_arm if cfg.lock_arm is not None else cfg.tp
 
     def close(when, val, reason):
-        nonlocal pos, last, streak
+        nonlocal pos, last, streak, day_pnl
         px = max(val - half, 0.0)
         pnl = (px - pos["fill"] - 2 * comm) * 100
+        day_pnl += pnl
         trades.append(dict(day=day.d, opened=pos["t"], closed=when, call=pos["call"],
                            k=f"{pos['k'][0]:g}/{pos['k'][1]:g}", entry=pos["fill"], exit=px,
                            pnl=pnl, reason=reason, peak=pos["peak"]))
@@ -589,6 +628,35 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                 continue
             if sg * vp > 0 and sg * vs < cfg.vw_decay * sg * vp:
                 continue
+        if cfg.live_gates:
+            if (not call) and now.time() >= _hm(cfg.put_end):
+                continue
+            if _hm(cfg.pause_from) <= now.time() < _hm(cfg.pause_to) and day_pnl < 0:
+                continue
+            n_tr = cfg.trend_minutes
+            if i < 3:
+                continue                     # no premarket bars here: use what the session has so far
+            ago = float(day.c[max(0, i - 1 - n_tr)]); sma = float(np.mean(day.c[max(0, i - 20):i]))
+            trend = (spot > ago and spot > sma) if call else (spot < ago and spot < sma)
+            if cfg.put_needs_trend and not call and not trend:
+                continue                     # a put always needs QQQ's own downtrend
+            br = BREADTH.get(day.d)
+            r = float(br[i]) if br is not None and i < len(br) and not np.isnan(br[i]) else None
+            hi = max(float(day.h[:i].max()), spot); lw = min(float(day.l[:i].min()), spot); rg = hi - lw
+            if cfg.extreme_pct > 0 and rg >= cfg.extreme_min_range:
+                rp = (spot - lw) / rg * 100.0
+                strong = r is not None and ((call and r >= cfg.addq_exempt) or (not call and r <= -cfg.addq_exempt))
+                if not strong and ((call and rp >= 100 - cfg.extreme_pct) or (not call and rp <= cfg.extreme_pct)):
+                    continue
+            if not trend and r is not None:
+                j = max(0, i - cfg.addq_slope_minutes)
+                if i - j < cfg.addq_partial_min:
+                    continue
+                d = r - float(br[j])
+                if (call and d <= cfg.addq_slope_min) or (not call and d >= -cfg.addq_slope_min):
+                    continue
+                if (call and r < cfg.addq_entry_min) or (not call and r > -cfg.addq_entry_min):
+                    continue
         if cfg.adq_lvl < 5 and day.d in BREADTH and i < len(BREADTH[day.d]):
             lv = float(BREADTH[day.d][i])
             if (call and lv < -cfg.adq_lvl) or ((not call) and lv > cfg.adq_lvl):

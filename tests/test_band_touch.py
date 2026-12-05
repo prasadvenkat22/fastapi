@@ -450,3 +450,11 @@ def test_put_refused_above_session_open(monkeypatch):
     assert nodes.put_trend_refusal(False, {"spot": 673.0, "day_open": 666.0})
     assert not nodes.put_trend_refusal(False, {"spot": 665.0, "day_open": 666.0})
     assert not nodes.put_trend_refusal(True, {"spot": 673.0, "day_open": 666.0})
+
+
+def test_call_refused_below_session_open(monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_CALL_ABOVE_OPEN", True)
+    assert nodes.call_open_refusal(True, {"spot": 656.0, "day_open": 660.0})
+    assert not nodes.call_open_refusal(True, {"spot": 661.0, "day_open": 660.0})
+    assert not nodes.call_open_refusal(False, {"spot": 656.0, "day_open": 660.0})

@@ -230,6 +230,7 @@ BAND_TOUCH_EXTREME_PCT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_PCT", "0") 
 BAND_TOUCH_PUT_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "0") or 0))
 BAND_TOUCH_PUT_BELOW_SMA = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "false").lower() == "true"
 BAND_TOUCH_PUT_BELOW_OPEN = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_OPEN", "false").lower() == "true"
+BAND_TOUCH_CALL_ABOVE_OPEN = os.getenv("TRADING_BAND_TOUCH_CALL_ABOVE_OPEN", "false").lower() == "true"
 BAND_TOUCH_CALL_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "0") or 0))
 BAND_TOUCH_EXTREME_ADDQ_EXEMPT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "0") or 0)
 BAND_TOUCH_EXTREME_MIN_RANGE = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "1.5") or 0)
@@ -268,6 +269,16 @@ def put_trend_refusal(bullish: bool, tb: dict) -> "str | None":
         return f"put refused: QQQ {spot:.2f} is above the session open {op:.2f} (rising day)"
     if BAND_TOUCH_PUT_BELOW_SMA and spot is not None and mid is not None and spot >= mid:
         return f"put refused: QQQ {spot:.2f} is not below its 20-SMA {mid:.2f}"
+    return None
+
+
+def call_open_refusal(bullish: bool, tb: dict) -> "str | None":
+    """Mirror of the put rule: no call while QQQ is below the session open (a falling day)."""
+    if not bullish or not BAND_TOUCH_CALL_ABOVE_OPEN:
+        return None
+    spot, op = tb.get("spot"), tb.get("day_open")
+    if spot is not None and op is not None and spot <= op:
+        return f"call refused: QQQ {spot:.2f} is below the session open {op:.2f} (falling day)"
     return None
 
 
@@ -1448,6 +1459,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 logger.info("Band touch: %s", put_cutoff_refusal(_bull))
             elif put_trend_refusal(_bull, tb):
                 logger.info("Band touch: %s", put_trend_refusal(_bull, tb))
+            elif call_open_refusal(_bull, tb):
+                logger.info("Band touch: %s", call_open_refusal(_bull, tb))
             elif call_trend_ok(_bull, tb):
                 logger.info("Band touch: call allowed by QQQ's own uptrend (above %d min ago and the 20-SMA).",
                             BAND_TOUCH_CALL_TREND_MINUTES)

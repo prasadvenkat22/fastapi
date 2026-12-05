@@ -25,7 +25,7 @@ PATH = os.getenv("TRADING_DECISIONS_PATH", os.path.join(
 
 # (kind, regex on the message). First match wins. Order matters.
 RULES: list[tuple[str, "re.Pattern[str]"]] = [(k, re.compile(p)) for k, p in (
-    ("touch", r"^Band touch read: .*— (?!inside the band)"),
+    ("touch", r"^Band touch read: .*— (?!no signal|inside the band)"),
     ("refused", r"^Band touch: "),
     ("floor", r"^ACCOUNT FLOOR BREACHED"),
     ("sizing", r"^(Sizing:|Buying power:|Risk allocation:|Tail cap:)"),
@@ -48,7 +48,7 @@ _last: dict = {}
 
 
 def classify(msg: str) -> "str | None":
-    if msg.startswith("Band touch read: ") and "inside the band" in msg:
+    if msg.startswith("Band touch read: ") and ("no signal" in msg or "inside the band" in msg):
         return None
     for kind, rx in RULES:
         if rx.search(msg):

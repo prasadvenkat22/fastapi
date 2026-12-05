@@ -1478,15 +1478,16 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             else:
                 tier, bullish = "TOUCH", _bull
         if tb:
+            _sig = "CALL" if tb["touch"] == "LOWER" else "PUT"      # LOWER/UPPER is the internal side code
             if tier:
-                verdict = f"{tb['touch']} touch -> {'call' if bullish else 'put'} spread"
+                verdict = f"EMA9/SMA20 {_sig} signal -> {'call' if bullish else 'put'} spread"
             elif tb["touch"]:
-                verdict = f"{tb['touch']} touch refused" + (" (macro halt)" if halt else "")
+                verdict = f"EMA9/SMA20 {_sig} signal refused" + (" (macro halt)" if halt else "")
             else:
-                verdict = "inside the band"
+                verdict = "no signal"
             _r = addq_ratio(state)
-            logger.info("Band touch read: QQQ %.2f, 1-min band %.2f / %.2f / %.2f — %s.%s",
-                        tb["spot"], tb["lower"], tb["mid"], tb["upper"], verdict,
+            logger.info("Band touch read: QQQ %.2f, 20-SMA %.2f (band %.2f / %.2f) — %s.%s",
+                        tb["spot"], tb["mid"], tb["lower"], tb["upper"], verdict,
                         "" if _r is None else f" ADDQ {_r:+.2f}.")
 
         if tier is not None:

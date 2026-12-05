@@ -103,7 +103,7 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BAND_TOUCH_END", "Entries end (ET)", G_BUCKETS, "time", "15:00", "Last entry time (ET). Entries after 14:00 are allowed only here."),
     Setting("TRADING_BAND_TOUCH_WIDTH", "Band touch: spread width (morning)", G_BUCKETS, "float", "3",
             "Strike width of the in-the-money debit spread, before the afternoon time below.", "$", 1, 10),
-    Setting("TRADING_BAND_TOUCH_WIDTH_PM", "Band touch: spread width (afternoon)", G_BUCKETS, "float", "2",
+    Setting("TRADING_BAND_TOUCH_WIDTH_PM", "Band touch: spread width (afternoon)", G_BUCKETS, "float", "3",
             "Strike width from the afternoon time on. Same as the morning width = one width all day.", "$", 1, 10),
     Setting("TRADING_BAND_TOUCH_PM_FROM", "Band touch: afternoon from", G_BUCKETS, "time", "13:00",
             "Entries at or after this time (ET) use the afternoon width."),

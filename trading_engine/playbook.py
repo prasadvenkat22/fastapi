@@ -91,7 +91,7 @@ BAND_TOUCH = PlaybookWindow(
     end=_env_time("TRADING_BAND_TOUCH_END", "15:00"),
     placement=ITM,
     width=_env_float("TRADING_BAND_TOUCH_WIDTH", 3.0),
-    width_pm=_env_float("TRADING_BAND_TOUCH_WIDTH_PM", 2.0),
+    width_pm=_env_float("TRADING_BAND_TOUCH_WIDTH_PM", 3.0),
     pm_from=_env_time("TRADING_BAND_TOUCH_PM_FROM", "13:00"),
     note="Fade a 1-minute Bollinger band touch back to the 20-SMA: calls at the "
          "lower band, puts at the upper.",

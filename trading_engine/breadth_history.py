@@ -46,7 +46,7 @@ RECENT_WINDOW_MINUTES = float(os.getenv("TRADING_BREADTH_WINDOW_MINUTES", "30"))
 # ADDQ direction gate (0 = off): minutes back to compare the current reading with.
 # Early session: before a full window of readings exists, compare with the oldest reading once it
 # is at least this many minutes old (0 = refuse until the full window exists).
-ADDQ_PARTIAL_MIN_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_PARTIAL_MIN", "0") or 0)
+ADDQ_PARTIAL_MIN_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_PARTIAL_MIN", "5") or 0)
 ADDQ_SLOPE_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "0") or 0)
 
 

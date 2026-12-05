@@ -55,7 +55,7 @@ def test_too_few_bars_is_no_signal(monkeypatch):
 
 def test_exits_never_cross_to_the_natural_by_default():
     from trading_engine import tradier_orders as t
-    assert t.MID_STOPS is True and t.MID_EXIT_FALLBACK is False and t.MID_MAX_STEPS == 0
+    assert t.MID_STOPS is True and t.MID_EXIT_FALLBACK is True and t.MID_MAX_STEPS == 3   # live defaults
 
 
 # --- Exit order on the engine's own positions (section 261) ---------------
@@ -85,6 +85,7 @@ def test_engine_take_profit_fires_before_the_sma_target(monkeypatch):
 
 
 def test_sma_target_books_a_touch_position(monkeypatch):
+    monkeypatch.setattr(nodes, "BAND_TOUCH_MIN_PROFIT_PCT", 0.0)
     out = _run_exit(monkeypatch, "BAND_TOUCH:TOUCH", 2.10, band_spot=750.2)
     assert out.get("exit_reason") == "TAKE_PROFIT"
 
@@ -115,7 +116,7 @@ def test_sma_exit_waits_for_the_minimum_profit(monkeypatch):
 def test_min_profit_row_is_on_the_qqq_card():
     from trading_engine import settings_overrides as so
     s = so.BY_KEY["TRADING_BAND_TOUCH_MIN_PROFIT_PCT"]
-    assert (s.book, s.order, s.default) == ("qqq", 71, "0")
+    assert (s.book, s.order, s.default) == ("qqq", 71, "20")
 
 
 def test_strike_placement_itm_and_atm(monkeypatch):
@@ -129,7 +130,7 @@ def test_strike_placement_itm_and_atm(monkeypatch):
     assert PB.strikes_for(w, 754.0, False) == (754.0, 754.0 - width)       # put: ATM long, OTM short
     from trading_engine import settings_overrides as so
     s = so.BY_KEY["TRADING_BAND_TOUCH_ATM"]
-    assert (s.book, s.order, s.default, s.kind) == ("qqq", 45, "false", "bool")
+    assert (s.book, s.order, s.default, s.kind) == ("qqq", 45, "true", "bool")
 
 
 def test_trend_check_blocks_fading_a_trend(monkeypatch):
@@ -146,7 +147,7 @@ def test_trend_check_blocks_fading_a_trend(monkeypatch):
 
 
 def test_band_reports_the_sma_slope(monkeypatch):
-    closes = [750.0 + 0.05 * i for i in range(40)]       # steady rise
+    closes = [750.0 + 0.05 * i for i in range(90)]       # steady rise
     _feed(monkeypatch, closes, closes[-1])
     b = nodes._band_touch()
     assert b["slope"] is not None and b["slope"] > 0.5
@@ -228,7 +229,7 @@ def test_afternoon_width_switches_at_pm_from(monkeypatch):
 
 def test_afternoon_width_settings_are_on_the_qqq_card():
     from trading_engine import settings_overrides as so
-    assert so.BY_KEY["TRADING_BAND_TOUCH_WIDTH"].default == "3"
+    assert so.BY_KEY["TRADING_BAND_TOUCH_WIDTH"].default == "2"
     assert (so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].book, so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].default) == ("qqq", "2")
     assert so.BY_KEY["TRADING_BAND_TOUCH_PM_FROM"].default == "13:00"
 
@@ -299,6 +300,7 @@ def test_sma_slope_window_is_separate_from_the_ema_window(monkeypatch):
 def test_addq_gate_refuses_puts_into_positive_breadth_and_calls_into_negative(monkeypatch):
     from trading_engine import nodes
     up = {"breadth_net_ratio": 0.45}     # +0.45, Friday 10:00
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_ENTRY_MIN", 0.0)
     down = {"breadth_net_ratio": -0.45}
     monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_LEVEL", 0.0)
     assert nodes.addq_refusal(False, up) is None            # off by default
@@ -313,6 +315,7 @@ def test_addq_gate_refuses_puts_into_positive_breadth_and_calls_into_negative(mo
 def test_addq_direction_gate_needs_rising_for_calls_and_falling_for_puts(monkeypatch):
     from trading_engine import nodes
     monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_LEVEL", 0.0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_ENTRY_MIN", 0.0)
     monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_SLOPE_MIN", 0.01)
     monkeypatch.setattr(nodes, "BAND_TOUCH_ADDQ_SLOPE_MINUTES", 0.0)
     flat_down = {"breadth_net_ratio": -0.11, "breadth_ratio_ago": -0.10}
@@ -435,6 +438,7 @@ def test_put_needs_qqq_own_downtrend_and_sma(monkeypatch):
 def test_call_trend_ok_needs_price_above_ago_and_sma(monkeypatch):
     from trading_engine import nodes
     monkeypatch.setattr(nodes, "BAND_TOUCH_CALL_TREND_MINUTES", 30)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_TREND_MINUTES", 0)
     up = {"spot": 670.0, "px_up_ago": 667.0, "mid": 668.0}
     assert nodes.call_trend_ok(True, up)
     assert not nodes.call_trend_ok(False, up)
@@ -447,6 +451,8 @@ def test_call_trend_ok_needs_price_above_ago_and_sma(monkeypatch):
 def test_put_refused_above_session_open(monkeypatch):
     from trading_engine import nodes
     monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_OPEN", True)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_TREND_MINUTES", 0)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_SMA", False)
     assert nodes.put_trend_refusal(False, {"spot": 673.0, "day_open": 666.0})
     assert not nodes.put_trend_refusal(False, {"spot": 665.0, "day_open": 666.0})
     assert not nodes.put_trend_refusal(True, {"spot": 673.0, "day_open": 666.0})

@@ -47,8 +47,8 @@ def _env_float(var: str, default: "float | None") -> "float | None":
 # ONE STOP AND ONE TARGET FOR THE ENGINE (operator, 2026-10-04, section 256).
 # The stop is a return on cost and defaults to -20 when unset or blank. The
 # take-profit books outright at that return; blank leaves only the 20-SMA exit.
-ENGINE_STOP_PCT = _env_float("TRADING_ENGINE_STOP_PCT", -20.0)
-ENGINE_TAKE_PROFIT_PCT = _env_float("TRADING_ENGINE_TAKE_PROFIT_PCT", None)
+ENGINE_STOP_PCT = _env_float("TRADING_ENGINE_STOP_PCT", -50.0)
+ENGINE_TAKE_PROFIT_PCT = _env_float("TRADING_ENGINE_TAKE_PROFIT_PCT", 40.0)
 
 # How the long leg sits relative to the ATM short strike.
 ITM = "ITM"       # debit, long leg in the money, short leg at the money
@@ -87,10 +87,10 @@ class PlaybookWindow:
 
 BAND_TOUCH = PlaybookWindow(
     name="BAND_TOUCH",
-    start=_env_time("TRADING_BAND_TOUCH_START", "09:45"),
+    start=_env_time("TRADING_BAND_TOUCH_START", "09:40"),
     end=_env_time("TRADING_BAND_TOUCH_END", "15:00"),
     placement=ITM,
-    width=_env_float("TRADING_BAND_TOUCH_WIDTH", 3.0),
+    width=_env_float("TRADING_BAND_TOUCH_WIDTH", 2.0),
     width_pm=_env_float("TRADING_BAND_TOUCH_WIDTH_PM", 2.0),
     pm_from=_env_time("TRADING_BAND_TOUCH_PM_FROM", "13:00"),
     note="Fade a 1-minute Bollinger band touch back to the 20-SMA: calls at the "
@@ -115,7 +115,7 @@ def window_for_direction(bullish: bool, now: Optional[datetime] = None) -> Optio
 # the money, short at the money (cost ~70-75% of the width, pays on a small
 # move). On = at the money: long at the money, short one width out (cheaper,
 # needs QQQ to move the trade's way).
-BAND_TOUCH_ATM = os.getenv("TRADING_BAND_TOUCH_ATM", "false").lower() == "true"
+BAND_TOUCH_ATM = os.getenv("TRADING_BAND_TOUCH_ATM", "true").lower() == "true"
 
 
 def strikes_for(window: PlaybookWindow, atm_strike: float, bullish: bool,

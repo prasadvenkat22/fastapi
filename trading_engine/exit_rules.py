@@ -24,7 +24,7 @@ MAX_GAP_MINUTES = 2.0
 def stop_confirm_total() -> bool:
     """TRADING_STOP_CONFIRM_TOTAL: count TOTAL minutes past the stop rather than
     minutes IN A ROW. Read per call so a settings save applies on the next cycle."""
-    return os.getenv("TRADING_STOP_CONFIRM_TOTAL", "false").lower() == "true"
+    return os.getenv("TRADING_STOP_CONFIRM_TOTAL", "true").lower() == "true"
 
 
 def stop_clock(rec: dict, breaching: bool, now: datetime, total: bool) -> float:
@@ -79,9 +79,12 @@ def profit_lock(peak_pct: float, ret_pct: float,
     return peak_pct >= arm_pct and ret_pct <= floor_pct
 
 
-def opt_float(name: str) -> Optional[float]:
-    """An env setting where blank means off."""
-    raw = (os.getenv(name) or "").strip()
+def opt_float(name: str, default: Optional[float] = None) -> Optional[float]:
+    """An env setting where blank means off; unset means `default`."""
+    env = os.getenv(name)
+    if env is None:
+        return default
+    raw = env.strip()
     if not raw:
         return None
     try:

@@ -305,7 +305,7 @@ def _tradier_session_vwap() -> "float | None":
 
 # Early session: when fewer than `bars` VWAP points exist, use the span available once it has at
 # least this many (0 = refuse until the full window exists).
-VWAP_PARTIAL_MIN_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_VWAP_PARTIAL_MIN", "0") or 0))
+VWAP_PARTIAL_MIN_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_VWAP_PARTIAL_MIN", "5") or 0))
 
 
 def fetch_qqq_vwap_slope(bars: int) -> "float | None":

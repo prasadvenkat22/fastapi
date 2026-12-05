@@ -317,5 +317,5 @@ def default_mock_broker() -> MockBrokerClient:
     trading_engine/service.py, which prices the persisted position instead.
     To exercise the stop-loss/take-profit/buy-more branches directly, pass a
     MockBrokerClient with an explicit MockSpreadPosition instead."""
-    budget = float(os.getenv("TRADING_POSITION_BUDGET", "1000"))
+    budget = float(os.getenv("TRADING_POSITION_BUDGET", "230"))
     return MockBrokerClient(position=None, available_cash=budget)

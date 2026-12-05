@@ -46,8 +46,8 @@ logger = logging.getLogger(__name__)
 KILL_SWITCH_PATH = "KILL_SWITCH.txt"
 
 # Debit-spread strategy config — see execution_risk_agent below.
-POSITION_BUDGET = float(os.getenv("TRADING_POSITION_BUDGET", "1000"))
-MIN_ONE_CONTRACT = os.getenv("TRADING_MIN_ONE_CONTRACT", "false").lower() == "true"   # section 249
+POSITION_BUDGET = float(os.getenv("TRADING_POSITION_BUDGET", "230"))
+MIN_ONE_CONTRACT = os.getenv("TRADING_MIN_ONE_CONTRACT", "true").lower() == "true"   # section 249
 
 
 def cap_to_buying_power(quantity: int, per_contract: float) -> int:
@@ -127,7 +127,7 @@ except ValueError:
 
 
 BAND_TOUCH_PERIOD = int(float(os.getenv("TRADING_BAND_TOUCH_PERIOD", "20") or 20))
-BAND_TOUCH_SD = float(os.getenv("TRADING_BAND_TOUCH_SD", "2.0") or 2.0)
+BAND_TOUCH_SD = float(os.getenv("TRADING_BAND_TOUCH_SD", "2.5") or 2.5)
 # VOLATILITY-ADAPTIVE BAND (section 275). 2026-11-02 the 2-SD band fired mid-move
 # on a fast day: a put at the top of a +$2.8 spike, a call into a $3 drop, both
 # stopped. Replay (28 sessions, scripts/replay_band_touch.py bands): a FIXED
@@ -135,7 +135,7 @@ BAND_TOUCH_SD = float(os.getenv("TRADING_BAND_TOUCH_SD", "2.0") or 2.0)
 # VOL_BARS closes span more than VOL_PCT percent of price held expectancy
 # (+22/day at 0.35%) and cut the worst day -94 -> -52 (half 2 weaker, +14.7 vs
 # +20.4). Protection, not a profit fix. SD_HI 0 or VOL_PCT 0 = off (old band).
-BAND_TOUCH_SD_HI = float(os.getenv("TRADING_BAND_TOUCH_SD_HI", "0") or 0)
+BAND_TOUCH_SD_HI = float(os.getenv("TRADING_BAND_TOUCH_SD_HI", "3") or 0)
 BAND_TOUCH_VOL_PCT = float(os.getenv("TRADING_BAND_TOUCH_VOL_PCT", "0.35") or 0)
 BAND_TOUCH_VOL_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_VOL_BARS", "30") or 30))
 
@@ -155,7 +155,7 @@ def effective_band_sd(close) -> float:
 # TREND_MIN dollars over the last TREND_BARS minutes, no call while it has
 # fallen that much. Off by default.
 BAND_TOUCH_TREND_CHECK = os.getenv("TRADING_BAND_TOUCH_TREND_CHECK", "false").lower() == "true"
-BAND_TOUCH_TREND_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_TREND_BARS", "15") or 15))
+BAND_TOUCH_TREND_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_TREND_BARS", "30") or 30))
 BAND_TOUCH_TREND_MIN = float(os.getenv("TRADING_BAND_TOUCH_TREND_MIN", "0.25") or 0.25)
 # MACRO GATE and MACD CHECK (section 269, operator's checklist). Calls need the
 # 10Y not up more than MACRO_YIELD_BPS vs the open, crude not up more than
@@ -164,13 +164,13 @@ BAND_TOUCH_TREND_MIN = float(os.getenv("TRADING_BAND_TOUCH_TREND_MIN", "0.25") o
 # rising for a call (the drop is losing speed), falling for a put. Both off.
 # EMA9 SLOPE ENTRIES: replay (36 sessions) 8-bar slope, flat zone 0: +19.1/day vs +18.7
 # for the band fade, worst day -107 vs -108. A tie, so it ships off.
-BAND_TOUCH_EMA_MODE = os.getenv("TRADING_BAND_TOUCH_EMA_MODE", "false").lower() == "true"
-BAND_TOUCH_EMA_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_EMA_BARS", "8") or 8))
+BAND_TOUCH_EMA_MODE = os.getenv("TRADING_BAND_TOUCH_EMA_MODE", "true").lower() == "true"
+BAND_TOUCH_EMA_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_EMA_BARS", "5") or 5))
 BAND_TOUCH_EMA_MIN = float(os.getenv("TRADING_BAND_TOUCH_EMA_MIN", "0") or 0)
 # EMA9/SMA20 REGIME: 0 = off (the EMA9 turn alone), 1 = the turn AND the regime (EMA9 beyond the
 # 20-SMA on the trade side, both rising/falling, gap >= EMA_GAP and widening), 2 = the regime alone
 # (can fire every minute; cooldowns and the entry cap pace it).
-BAND_TOUCH_EMA_REGIME = int(float(os.getenv("TRADING_BAND_TOUCH_EMA_REGIME", "0") or 0))
+BAND_TOUCH_EMA_REGIME = int(float(os.getenv("TRADING_BAND_TOUCH_EMA_REGIME", "2") or 0))
 # VWAP SLOPE CONFIRMATION (EMA modes only): a call needs the session VWAP up more than
 # VWAP_SLOPE_MIN dollars over the last VWAP_SLOPE_BARS closed minutes, a put down by that much.
 # 0 bars = off. Replay (21 sessions with volume), regime 2 + SMA trend check: worst day -185 ->
@@ -179,13 +179,13 @@ BAND_TOUCH_EMA_REGIME = int(float(os.getenv("TRADING_BAND_TOUCH_EMA_REGIME", "0"
 BAND_TOUCH_VWAP_SLOPE_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_VWAP_SLOPE_BARS", "0") or 0))
 # The VWAP slope gate on CALLS applies only up to this time (ET, HH:MM); puts keep it all day. Later in the day the cumulative
 # session VWAP barely moves over an hour, so the gate refuses nearly everything. 16:00 = all day.
-BAND_TOUCH_VWAP_UNTIL = os.getenv("TRADING_BAND_TOUCH_VWAP_UNTIL", "16:00") or "16:00"
-BAND_TOUCH_VWAP_SLOPE_MIN = float(os.getenv("TRADING_BAND_TOUCH_VWAP_SLOPE_MIN", "0.05") or 0)
-BAND_TOUCH_EMA_GAP = float(os.getenv("TRADING_BAND_TOUCH_EMA_GAP", "0.05") or 0)
+BAND_TOUCH_VWAP_UNTIL = os.getenv("TRADING_BAND_TOUCH_VWAP_UNTIL", "12:00") or "12:00"
+BAND_TOUCH_VWAP_SLOPE_MIN = float(os.getenv("TRADING_BAND_TOUCH_VWAP_SLOPE_MIN", "0.03") or 0)
+BAND_TOUCH_EMA_GAP = float(os.getenv("TRADING_BAND_TOUCH_EMA_GAP", "0") or 0)
 # Minutes over which the regime tests that the 20-SMA is rising/falling; 0 = the EMA window.
 # Replay (45 sessions, applied exits): 5 bars +27.7/day, 3 bars +27.4, 2 bars +24.8, 1 bar +23.5,
 # no SMA test +15.5 -- the test filters whipsaws, so shorten it only to 3.
-BAND_TOUCH_SMA_SLOPE_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_SMA_SLOPE_BARS", "0") or 0))
+BAND_TOUCH_SMA_SLOPE_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_SMA_SLOPE_BARS", "3") or 0))
 # CALLS ON THE BAND FADE (EMA modes only). The EMA9/SMA20 regime takes the PUTS; CALLS come from
 # the classic lower-band touch with the 20-SMA trend check, so a bounce can still be bought but a
 # call is never taken just because the regime is long. Replay (43 sessions, mid +/- 0.01 + fees):
@@ -201,8 +201,8 @@ BAND_TOUCH_ADDQ_LEVEL = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_LEVEL", "0"))
 # (net ratio) over TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES (read in breadth_history). 0 minutes = off.
 # Pre-market bars (from 04:00) feed the 1-minute band and the EMA9/SMA20 regime, so signals exist
 # from the open instead of ~09:57. Same bars, a continuous series; the volume is thin.
-BAND_TOUCH_PREMARKET = os.getenv("TRADING_BAND_TOUCH_PREMARKET", "false").lower() == "true"
-BAND_TOUCH_ADDQ_ENTRY_MIN = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_ENTRY_MIN", "0") or 0)
+BAND_TOUCH_PREMARKET = os.getenv("TRADING_BAND_TOUCH_PREMARKET", "true").lower() == "true"
+BAND_TOUCH_ADDQ_ENTRY_MIN = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_ENTRY_MIN", "0.2") or 0)
 BAND_TOUCH_ADDQ_SLOPE_MIN = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "0.01") or 0)
 BAND_TOUCH_ADDQ_SLOPE_MINUTES = float(os.getenv("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "0") or 0)
 BAND_TOUCH_MACRO_YIELD_BPS = float(os.getenv("TRADING_BAND_TOUCH_MACRO_YIELD_BPS", "2") or 2)
@@ -215,24 +215,24 @@ _news_cache: dict = {}
 # 266). 10-05 12:22 ET: QQQ reached the 20-SMA in a $0.48-wide band and the
 # exit sold a 751/753 call spread at +0.3%, $0. Below the floor the position
 # keeps its take profit, stop and force close. 0 = the old behaviour.
-BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "0") or 0)
+BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20") or 0)
 
 
 # No NEW put spreads after this time (ET, HH:MM): late-day gamma makes a short-dated QQQ put
 # spread swing too hard. Calls are unaffected. 16:00 = no cutoff.
-BAND_TOUCH_PUT_END = os.getenv("TRADING_BAND_TOUCH_PUT_END", "16:00") or "16:00"
+BAND_TOUCH_PUT_END = os.getenv("TRADING_BAND_TOUCH_PUT_END", "14:00") or "14:00"
 
 
 # Chasing filter (0 = off): no call within this % of the day's HIGH and no put within this % of
 # the day's LOW (position in the regular-session range). Skipped while the range is under
 # EXTREME_MIN_RANGE dollars, when every price is "at an extreme".
 BAND_TOUCH_EXTREME_PCT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_PCT", "0") or 0)
-BAND_TOUCH_PUT_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "0") or 0))
-BAND_TOUCH_PUT_BELOW_SMA = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "false").lower() == "true"
+BAND_TOUCH_PUT_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "30") or 0))
+BAND_TOUCH_PUT_BELOW_SMA = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "true").lower() == "true"
 BAND_TOUCH_PUT_BELOW_OPEN = os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_OPEN", "false").lower() == "true"
 BAND_TOUCH_CALL_ABOVE_OPEN = os.getenv("TRADING_BAND_TOUCH_CALL_ABOVE_OPEN", "false").lower() == "true"
-BAND_TOUCH_CALL_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "0") or 0))
-BAND_TOUCH_EXTREME_ADDQ_EXEMPT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "0") or 0)
+BAND_TOUCH_CALL_TREND_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "30") or 0))
+BAND_TOUCH_EXTREME_ADDQ_EXEMPT = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "0.15") or 0)
 BAND_TOUCH_EXTREME_MIN_RANGE = float(os.getenv("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "1.5") or 0)
 
 
@@ -473,7 +473,7 @@ STOP_LOSS_PCT = float(os.getenv("TRADING_STOP_LOSS_PCT", "-20.0"))
 #
 # WORSE ON A RISK-OFF DAY: RISK_OFF_STOP_LOSS_PCT is -13%, tighter still, and
 # fires whenever macro reads BAD -- 482 of that session's cycles.
-STOP_CONFIRM_MINUTES = float(os.getenv("TRADING_STOP_CONFIRM_MINUTES", "5"))
+STOP_CONFIRM_MINUTES = float(os.getenv("TRADING_STOP_CONFIRM_MINUTES", "1"))
 
 # See the headline-read block in the indicator node. Cooldown, not a kill, so
 # a raised quota recovers without a restart.
@@ -1404,8 +1404,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
         touch_pos = (getattr(position, "playbook", "") or "").startswith("BAND_TOUCH")
         band = _band_touch() if (touch_pos and not force_close) else None
         engine_tp = PB.ENGINE_TAKE_PROFIT_PCT
-        lock_floor = XR.opt_float("TRADING_ENGINE_PROFIT_LOCK_PCT")
-        lock_arm = XR.opt_float("TRADING_ENGINE_PROFIT_LOCK_ARM_PCT")
+        lock_floor = XR.opt_float("TRADING_ENGINE_PROFIT_LOCK_PCT", 20.0)
+        lock_arm = XR.opt_float("TRADING_ENGINE_PROFIT_LOCK_ARM_PCT", 30.0)
         if lock_arm is None:
             lock_arm = engine_tp
         peak = max(position.peak_return_pct or 0.0, return_pct)

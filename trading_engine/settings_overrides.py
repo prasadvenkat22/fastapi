@@ -90,18 +90,18 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BUCKET_QQQ_0DTE", "QQQ 0DTE (engine)", G_BUCKETS, "bool", "false",
             "The engine's QQQ same-day entries: 1-minute Bollinger band touches. Off: no new "
             "entries; an open position is still managed."),
-    Setting("TRADING_POSITION_BUDGET", "QQQ 0DTE budget", G_BUCKETS, "float", "1000",
+    Setting("TRADING_POSITION_BUDGET", "QQQ 0DTE budget", G_BUCKETS, "float", "230",
             "Capital the engine sizes a QQQ same-day entry against (realised equity, daily-loss "
             "limit and position risk are all scaled from it).", "$", 0, 1_000_000),
-    Setting("TRADING_MIN_ONE_CONTRACT", "QQQ engine: at least 1 contract", G_BUCKETS, "bool", "false",
+    Setting("TRADING_MIN_ONE_CONTRACT", "QQQ engine: at least 1 contract", G_BUCKETS, "bool", "true",
             "The engine's caps are fractions of its budget (entry 20%, tail 15%, a 6% daily-loss limit), so on a "
             "small budget they round every entry to 0. On: buy 1 contract when one fits the budget and buying "
             "power. One stop-out can exceed the daily-loss limit and halt the day."),
     Setting("TRADING_MAX_ENTRIES_QQQ_0DTE", "QQQ 0DTE: entries per day", G_BUCKETS, "int", "0",
             "Most entries the engine makes in one session. 0 = no cap.", "", 0, 50),
-    Setting("TRADING_BAND_TOUCH_START", "Entries start (ET)", G_BUCKETS, "time", "09:45", "First entry time (ET)."),
+    Setting("TRADING_BAND_TOUCH_START", "Entries start (ET)", G_BUCKETS, "time", "09:40", "First entry time (ET)."),
     Setting("TRADING_BAND_TOUCH_END", "Entries end (ET)", G_BUCKETS, "time", "15:00", "Last entry time (ET). Entries after 14:00 are allowed only here."),
-    Setting("TRADING_BAND_TOUCH_WIDTH", "Band touch: spread width (morning)", G_BUCKETS, "float", "3",
+    Setting("TRADING_BAND_TOUCH_WIDTH", "Band touch: spread width (morning)", G_BUCKETS, "float", "2",
             "Strike width of the in-the-money debit spread, before the afternoon time below.", "$", 1, 10),
     Setting("TRADING_BAND_TOUCH_WIDTH_PM", "Band touch: spread width (afternoon)", G_BUCKETS, "float", "2",
             "Strike width from the afternoon time on. Same as the morning width = one width all day.", "$", 1, 10),
@@ -110,11 +110,11 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_VIX_LEVEL_MAX", "Macro halt: VIX ceiling", G_BUCKETS, "float", "22",
             "No entries, calls or puts, while VIX is at or above this level. Replay: days with a VIX close "
             "of 18-22 lost money (28% wins). 0 = no ceiling.", "", 0, 80),
-    Setting("TRADING_BAND_TOUCH_SD", "Band touch: band width (SD)", G_BUCKETS, "float", "2",
+    Setting("TRADING_BAND_TOUCH_SD", "Band touch: band width (SD)", G_BUCKETS, "float", "2.5",
             "Standard deviations from the 20-SMA.", "sd", 1, 4),
     Setting("TRADING_BAND_TOUCH_PERIOD", "Band touch: SMA period", G_BUCKETS, "int", "20",
             "Number of 1-minute bars in the moving average.", "bars", 5, 100),
-    Setting("TRADING_BAND_TOUCH_SD_HI", "Fast-day band width (SD)", G_BUCKETS, "float", "0",
+    Setting("TRADING_BAND_TOUCH_SD_HI", "Fast-day band width (SD)", G_BUCKETS, "float", "3",
             "On a fast day (the recent range below) the band widens to this many standard "
             "deviations so a mid-move print is not a touch. 0 = off, always use the band width.",
             "sd", 0, 5),
@@ -221,9 +221,9 @@ REGISTRY: tuple[Setting, ...] = (
     # Section 228. The 0DTE group below is orphans.py, which manages positions the
     # engine did NOT open; the QQQ bucket's trades exit on these instead.
     # Stop and profit first (operator, 2026-10-04).
-    Setting("TRADING_ENGINE_STOP_PCT", "QQQ engine stop loss", G_ENGINE, "float", "-20",
+    Setting("TRADING_ENGINE_STOP_PCT", "QQQ engine stop loss", G_ENGINE, "float", "-50",
             "Sell the engine's QQQ spread when its return on cost falls to this.", "%", -100, 0),
-    Setting("TRADING_STOP_CONFIRM_MINUTES", "QQQ engine stop confirmation", G_ENGINE, "float", "5",
+    Setting("TRADING_STOP_CONFIRM_MINUTES", "QQQ engine stop confirmation", G_ENGINE, "float", "1",
             "Minutes the engine's stop level must hold before it sells. 0 = the first reading "
             "past the stop.", "min", 0, 30),
     Setting("TRADING_BAND_TOUCH_MACRO_GATE", "Macro gate", G_ENGINE, "bool", "false",
@@ -241,66 +241,66 @@ REGISTRY: tuple[Setting, ...] = (
             "On: no put spread while the 1-minute 20-SMA is rising, no call spread while it is "
             "falling (rise/fall = more than the trend size below over the trend window). Stops "
             "fading a market that keeps riding the band."),
-    Setting("TRADING_BAND_TOUCH_TREND_BARS", "Trend check: window", G_ENGINE, "int", "15",
+    Setting("TRADING_BAND_TOUCH_TREND_BARS", "Trend check: window", G_ENGINE, "int", "30",
             "Minutes over which the 20-SMA's change is measured.", "min", 3, 120),
     Setting("TRADING_BAND_TOUCH_TREND_MIN", "Trend check: size", G_ENGINE, "float", "0.25",
             "How many dollars the 20-SMA must move over the window to count as a trend.",
             "$", 0, 10),
-    Setting("TRADING_BAND_TOUCH_EMA_MODE", "EMA9 slope entries", G_ENGINE, "bool", "false",
+    Setting("TRADING_BAND_TOUCH_EMA_MODE", "EMA9 slope entries", G_ENGINE, "bool", "true",
             "On: enter on the 1-minute 9-EMA slope instead of band touches. Call spread when the "
             "EMA9 was falling and has flattened or turned up; put spread when it was rising and "
             "has stalled or turned down. Exits are unchanged."),
-    Setting("TRADING_BAND_TOUCH_EMA_BARS", "EMA9 slope: window", G_ENGINE, "int", "8",
+    Setting("TRADING_BAND_TOUCH_EMA_BARS", "EMA9 slope: window", G_ENGINE, "int", "5",
             "Minutes over which the EMA9's change is measured.", "min", 2, 30),
     Setting("TRADING_BAND_TOUCH_EMA_MIN", "EMA9 slope: flat zone", G_ENGINE, "float", "0",
             "Dollars either side of zero that count as flat.", "$", 0, 1),
-    Setting("TRADING_BAND_TOUCH_EMA_REGIME", "EMA9/SMA20 regime", G_ENGINE, "int", "0",
+    Setting("TRADING_BAND_TOUCH_EMA_REGIME", "EMA9/SMA20 regime", G_ENGINE, "int", "2",
             "0 = off. 1 = EMA9 turn AND regime (EMA9 beyond the 20-SMA on the trade side, both "
             "sloping the same way, gap widening). 2 = regime alone (can fire every minute). Needs "
             "EMA9 slope entries on.", "", 0, 2),
-    Setting("TRADING_BAND_TOUCH_EMA_GAP", "EMA9/SMA20 regime: minimum gap", G_ENGINE, "float", "0.05",
+    Setting("TRADING_BAND_TOUCH_EMA_GAP", "EMA9/SMA20 regime: minimum gap", G_ENGINE, "float", "0",
             "Dollars the EMA9 must sit beyond the 20-SMA.", "$", 0, 2),
-    Setting("TRADING_BAND_TOUCH_SMA_SLOPE_BARS", "EMA9/SMA20 regime: 20-SMA window", G_ENGINE, "int", "0",
+    Setting("TRADING_BAND_TOUCH_SMA_SLOPE_BARS", "EMA9/SMA20 regime: 20-SMA window", G_ENGINE, "int", "3",
             "Minutes over which the 20-SMA must be rising (call) or falling (put). 0 = the EMA9 window.",
             "min", 0, 30),
     Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MINUTES", "Band touch: ADDQ direction minutes", G_ENGINE, "float", "0",
             "0 = off. A call needs ADDQ rising and a put needs ADDQ falling over this many minutes."),
-    Setting("TRADING_BAND_TOUCH_ADDQ_ENTRY_MIN", "Band touch: ADDQ needed to enter", G_ENGINE, "float", "0",
+    Setting("TRADING_BAND_TOUCH_ADDQ_ENTRY_MIN", "Band touch: ADDQ needed to enter", G_ENGINE, "float", "0.2",
             "0 = off. A call needs ADDQ (net ratio, -1..+1) at or above +this, a put at or below -this."),
     Setting("TRADING_BAND_TOUCH_ADDQ_SLOPE_MIN", "Band touch: ADDQ direction min move", G_ENGINE, "float", "0.01",
             "Smallest net-ratio change (-1..+1) that counts as rising or falling."),
-    Setting("TRADING_BAND_TOUCH_VWAP_UNTIL", "Band touch: VWAP gate until (ET)", G_ENGINE, "time", "16:00",
+    Setting("TRADING_BAND_TOUCH_VWAP_UNTIL", "Band touch: VWAP gate until (ET)", G_ENGINE, "time", "12:00",
             "Calls only: the VWAP slope gate applies up to this time, then calls ignore VWAP. Puts always keep it. 16:00 = all day."),
-    Setting("TRADING_MIDDAY_PAUSE_FROM", "Midday pause from (ET)", G_ENGINE, "time", "",
+    Setting("TRADING_MIDDAY_PAUSE_FROM", "Midday pause from (ET)", G_ENGINE, "time", "12:30",
             "Blank = off. From this time to the TO time, no new entry while today's realized P&L is negative. A winning day is never paused."),
-    Setting("TRADING_MIDDAY_PAUSE_TO", "Midday pause to (ET)", G_ENGINE, "time", "", "End of the midday pause window."),
-    Setting("TRADING_BAND_TOUCH_PUT_END", "Band touch: last new put spread (ET)", G_ENGINE, "time", "16:00",
+    Setting("TRADING_MIDDAY_PAUSE_TO", "Midday pause to (ET)", G_ENGINE, "time", "13:30", "End of the midday pause window."),
+    Setting("TRADING_BAND_TOUCH_PUT_END", "Band touch: last new put spread (ET)", G_ENGINE, "time", "14:00",
             "No new put spreads after this time (late-day gamma). Calls are unaffected. 16:00 = no cutoff."),
-    Setting("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "Band touch: put needs QQQ down over (min)", G_ENGINE, "int", "0",
+    Setting("TRADING_BAND_TOUCH_PUT_TREND_MINUTES", "Band touch: put needs QQQ down over (min)", G_ENGINE, "int", "30",
             "0 = off. A put needs QQQ below its price this many minutes ago (QQQ's own downtrend). Calls unaffected.",
             "min", 0, 240),
-    Setting("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "Band touch: put needs QQQ below its 20-SMA", G_ENGINE, "bool", "false",
+    Setting("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "Band touch: put needs QQQ below its 20-SMA", G_ENGINE, "bool", "true",
             "A put also needs QQQ under its 1-minute 20-SMA. Calls unaffected."),
     Setting("TRADING_BAND_TOUCH_PUT_BELOW_OPEN", "Band touch: no put while QQQ is above the session open", G_ENGINE, "bool", "false",
             "A put is refused while QQQ trades above today's 09:30 open (a rising day). Calls unaffected."),
     Setting("TRADING_BAND_TOUCH_CALL_ABOVE_OPEN", "Band touch: no call while QQQ is below the session open", G_ENGINE, "bool", "false",
             "A call is refused while QQQ trades at or below today's 09:30 open (a falling day). Puts unaffected."),
-    Setting("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "Band touch: QQQ uptrend lets a call skip ADDQ (min)", G_ENGINE, "int", "0",
+    Setting("TRADING_BAND_TOUCH_CALL_TREND_MINUTES", "Band touch: QQQ uptrend lets a call skip ADDQ (min)", G_ENGINE, "int", "30",
             "0 = off. A call passes the ADDQ gate (the chasing filter still applies) when QQQ is above its price this many minutes ago "
             "AND above its 20-SMA (breadth can lag a rising index).", "min", 0, 240),
     Setting("TRADING_BAND_TOUCH_EXTREME_PCT", "Band touch: no chasing the day's extreme (%)", G_ENGINE, "float", "0",
             "0 = off. No call in the top this-many % of the day's range and no put in the bottom this-many %.",
             "%", 0, 50),
-    Setting("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "Band touch: strong breadth skips the extreme filter", G_ENGINE, "float", "0",
+    Setting("TRADING_BAND_TOUCH_EXTREME_ADDQ_EXEMPT", "Band touch: strong breadth skips the extreme filter", G_ENGINE, "float", "0.15",
             "0 = off. When ADDQ is at or above +this for a call (or at or below -this for a put), the chasing filter "
             "does not apply: a strong trend keeps making new highs/lows.", "ratio", 0, 1),
     Setting("TRADING_BAND_TOUCH_EXTREME_MIN_RANGE", "Band touch: chasing filter min day range ($)", G_ENGINE, "float", "1.5",
             "The chasing filter waits until the day's range is at least this many dollars."),
-    Setting("TRADING_BAND_TOUCH_PREMARKET", "Band touch: use pre-market bars", G_ENGINE, "bool", "false",
+    Setting("TRADING_BAND_TOUCH_PREMARKET", "Band touch: use pre-market bars", G_ENGINE, "bool", "true",
             "On: the 1-minute band and EMA9/SMA20 regime read bars from 04:00, so signals exist from the open."),
-    Setting("TRADING_BAND_TOUCH_ADDQ_PARTIAL_MIN", "Band touch: ADDQ early-session minutes", G_ENGINE, "float", "0",
+    Setting("TRADING_BAND_TOUCH_ADDQ_PARTIAL_MIN", "Band touch: ADDQ early-session minutes", G_ENGINE, "float", "5",
             "0 = off. Early in the session, compare ADDQ with the oldest reading once it is this many minutes old."),
-    Setting("TRADING_BAND_TOUCH_VWAP_PARTIAL_MIN", "Band touch: VWAP early-session bars", G_ENGINE, "int", "0",
+    Setting("TRADING_BAND_TOUCH_VWAP_PARTIAL_MIN", "Band touch: VWAP early-session bars", G_ENGINE, "int", "5",
             "0 = off. Early in the session, use the VWAP slope over the bars that exist once there are this many."),
     Setting("TRADING_BAND_TOUCH_ADDQ_LEVEL", "Band touch: ADDQ level gate", G_ENGINE, "float", "0",
             "No put while net advancers/decliners (-1..+1) is above +this, no call while it is below "
@@ -312,35 +312,35 @@ REGISTRY: tuple[Setting, ...] = (
             "0 = off. Minutes over which the session VWAP's change is measured. A call needs "
             "VWAP rising by more than the size below, a put falling by that much. EMA modes only.",
             "min", 0, 60),
-    Setting("TRADING_BAND_TOUCH_VWAP_SLOPE_MIN", "VWAP slope confirmation: size", G_ENGINE, "float", "0.05",
+    Setting("TRADING_BAND_TOUCH_VWAP_SLOPE_MIN", "VWAP slope confirmation: size", G_ENGINE, "float", "0.03",
             "Dollars VWAP must move over the window.", "$", 0, 2),
-    Setting("TRADING_BAND_TOUCH_ATM", "Strike placement: at the money", G_ENGINE, "bool", "false",
+    Setting("TRADING_BAND_TOUCH_ATM", "Strike placement: at the money", G_ENGINE, "bool", "true",
             "Off = in the money (now): long leg one width in the money, short at the money -- costs "
             "~70-75% of the width, profits on a small snap back. On = at the money: long at the "
             "money, short one width out -- cheaper and pays more on a big move, loses value if QQQ "
             "only drifts."),
-    Setting("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20-SMA exit: minimum profit", G_ENGINE, "float", "0",
+    Setting("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20-SMA exit: minimum profit", G_ENGINE, "float", "20",
             "The QQQ engine sells when QQQ is back at the 20-SMA only if the spread is up at least "
             "this much. Below it the trade keeps running to the take profit, the stop or 15:45. "
             "0 = sell at the 20-SMA whatever the profit.", "%", 0, 200),
-    Setting("TRADING_ENGINE_TAKE_PROFIT_PCT", "QQQ engine take profit", G_ENGINE, "float", "",
+    Setting("TRADING_ENGINE_TAKE_PROFIT_PCT", "QQQ engine take profit", G_ENGINE, "float", "40",
             "Sell the engine's QQQ spread once it is up this much (at the mid when 'Work orders "
             "from the mid' is on). Blank = sell only when QQQ is back at the 1-minute 20-SMA.",
             "%", 0, 500, allow_blank=True),
     # Section 271: protect a gain once the trade has been up enough.
-    Setting("TRADING_ENGINE_PROFIT_LOCK_PCT", "Profit lock: sell if back to", G_ENGINE, "float", "",
+    Setting("TRADING_ENGINE_PROFIT_LOCK_PCT", "Profit lock: sell if back to", G_ENGINE, "float", "20",
             "Once the engine's spread has been up the 'arms at' amount, sell if it falls back to "
             "this return (e.g. 15 = keep at least +15%). Catches a take profit that did not fill "
             "and then reversed. Blank = off.", "%", -50, 500, allow_blank=True),
-    Setting("TRADING_ENGINE_PROFIT_LOCK_ARM_PCT", "Profit lock: arms at", G_ENGINE, "float", "",
+    Setting("TRADING_ENGINE_PROFIT_LOCK_ARM_PCT", "Profit lock: arms at", G_ENGINE, "float", "30",
             "The return the spread must reach before the profit lock watches it. Blank = the "
             "take profit (no take profit set = the lock stays off).", "%", 0, 500, allow_blank=True),
-    Setting("TRADING_MID_ORDERS", "Work orders from the mid", G_ENGINE, "bool", "false",
+    Setting("TRADING_MID_ORDERS", "Work orders from the mid", G_ENGINE, "bool", "true",
             "Entries (QQQ engine and the stock books) rest at the spread's mid and are skipped if "
             "they do not fill. QQQ exits (take profit, 20-SMA target, and stops when 'stops at the "
             "mid too' is on) post at the mid and retry each minute. The force close always sells "
             "at the bid/ask."),
-    Setting("TRADING_MID_ENTRY_MAX_STEPS", "Mid order: entry re-prices", G_ENGINE, "int", "0",
+    Setting("TRADING_MID_ENTRY_MAX_STEPS", "Mid order: entry re-prices", G_ENGINE, "int", "3",
             "Entries (QQQ engine and the stock books): re-prices toward the ask after the mid. "
             "0 = the mid only; an entry that does not fill there is not taken.", "", 0, 10),
     Setting("TRADING_MID_ENTRY_WAIT_SECONDS", "Mid order: entry wait", G_ENGINE, "float", "20",
@@ -349,12 +349,12 @@ REGISTRY: tuple[Setting, ...] = (
             "How much each re-price moves toward the bid/ask, per spread.", "$", 0.01, 0.50),
     Setting("TRADING_MID_STEP_SECONDS", "Mid order: wait per step", G_ENGINE, "float", "6",
             "Seconds each price is left working before it is cancelled and re-priced.", "s", 2, 20),
-    Setting("TRADING_MID_MAX_STEPS", "Mid order: exit re-prices", G_ENGINE, "int", "0",
+    Setting("TRADING_MID_MAX_STEPS", "Mid order: exit re-prices", G_ENGINE, "int", "3",
             "Exit re-prices toward the bid/ask after the mid. 0 = the mid only.", "", 0, 10),
     Setting("TRADING_MID_STOPS", "Mid order: stops at the mid too", G_ENGINE, "bool", "true",
             "Stop-loss exits are posted at the mid like profit exits. An unfilled stop is re-posted "
             "at the new mid every cycle until it fills. The 15:45 force close always sells at the bid/ask."),
-    Setting("TRADING_MID_EXIT_FALLBACK", "Mid order: exits may cross to the bid/ask", G_ENGINE, "bool", "false",
+    Setting("TRADING_MID_EXIT_FALLBACK", "Mid order: exits may cross to the bid/ask", G_ENGINE, "bool", "true",
             "On: an exit that does not fill at the mid ends with an order at the bid/ask. Off: it "
             "waits and retries at the next cycle's mid."),
     Setting("TRADING_MID_BUDGET_SECONDS", "Mid order: time limit", G_ENGINE, "float", "25",
@@ -363,7 +363,7 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_WIN_COOLDOWN_MINUTES", "Wait after a win", G_ENGINE, "float", "0",
             "Minutes before the engine re-enters after a profitable exit, either direction. 0 = the "
             "next cycle.", "min", 0, 240),
-    Setting("TRADING_REENTRY_COOLDOWN_MINUTES", "Wait after a loss", G_ENGINE, "float", "30",
+    Setting("TRADING_REENTRY_COOLDOWN_MINUTES", "Wait after a loss", G_ENGINE, "float", "5",
             "Minutes before the engine re-enters the side that just stopped out.",
             "min", 0, 240),
     # --- 0DTE exit ladder (trading_engine/orphans.py) -----------------------
@@ -390,7 +390,7 @@ REGISTRY: tuple[Setting, ...] = (
             "The return the spread must reach before the profit lock watches it. Blank = the "
             "profit target (no target set = the lock stays off).", "%", 0, 500, allow_blank=True),
     Setting("TRADING_STOP_CONFIRM_TOTAL", "Stop confirmation counts total minutes", G_0DTE, "bool",
-            "false",
+            "true",
             "Off: the stop confirmation needs minutes IN A ROW past the stop, and one reading back "
             "above the stop starts it over. On: every minute past the stop counts and a recovery "
             "only pauses the count. Applies to the QQQ engine and to same-day stock and manual "
@@ -609,7 +609,7 @@ REGISTRY: tuple[Setting, ...] = (
             "Flatten EVERYTHING when account equity falls to this share of the funds "
             "(position budget), e.g. 0.20 = 20%. Follows the budget when you top up. "
             "Replaces the dollar floor while above 0; 0 falls back to it.", "x funds", 0, 1),
-    Setting("TRADING_MAX_DAILY_LOSS_PCT", "Daily loss limit", G_ACCOUNT, "float", "0.02",
+    Setting("TRADING_MAX_DAILY_LOSS_PCT", "Daily loss limit", G_ACCOUNT, "float", "0",
             "QQQ engine: no new entries once today's realised losses reach this share of "
             "session-start equity (0.06 = 6%). Open positions are still managed.", "x equity", 0, 0.5),
     Setting("TRADING_EQUITY_SINCE", "Equity base: count P&L since (YYYYMMDD)", G_ACCOUNT, "int", "0",

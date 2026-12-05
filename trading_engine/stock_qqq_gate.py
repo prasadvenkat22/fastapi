@@ -99,7 +99,7 @@ def extreme_refusal(bullish: bool, spot: float, day_hi: float, day_lo: float,
 def put_cutoff_refusal(bullish: bool, now: "datetime | None" = None) -> "str | None":
     if bullish:
         return None
-    end = os.getenv("TRADING_BAND_TOUCH_PUT_END", "16:00").strip()
+    end = os.getenv("TRADING_BAND_TOUCH_PUT_END", "14:00").strip()
     try:
         h, m = (int(x) for x in end.split(":"))
         now = now or datetime.now(NY)
@@ -147,7 +147,7 @@ _BARS: dict = {}
 def _stock_bars(sym: str):
     if sym not in _BARS:
         import yfinance as yf
-        pre = os.getenv("TRADING_BAND_TOUCH_PREMARKET", "false").lower() == "true"
+        pre = os.getenv("TRADING_BAND_TOUCH_PREMARKET", "true").lower() == "true"
         try:
             _BARS[sym] = yf.Ticker(sym).history(period="1d", interval="1m", prepost=pre)
         except Exception:
@@ -175,7 +175,7 @@ def gate(sym: str, bullish: bool, now: "datetime | None" = None) -> "tuple[bool,
         if n_min > 0 and (len(close) <= n_min or spot >= float(close.iloc[-1 - n_min])):
             return False, f"not below its price {n_min} min ago (no downtrend)"
         p = int(_f("TRADING_BAND_TOUCH_PERIOD", "20"))
-        if os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "false").lower() == "true" and spot >= float(close.iloc[-p:].mean()):
+        if os.getenv("TRADING_BAND_TOUCH_PUT_BELOW_SMA", "true").lower() == "true" and spot >= float(close.iloc[-p:].mean()):
             return False, "not below its 20-SMA"
     r, ago = breadth_readings()
     try:

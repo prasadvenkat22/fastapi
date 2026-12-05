@@ -34,7 +34,7 @@ NY = ZoneInfo("America/New_York")
 # Halt new entries once the day's realized losses reach this share of the
 # equity the session started with. 0.25 gives roughly two full stop-outs at
 # the default entry fraction before the engine stands down.
-MAX_DAILY_LOSS_PCT = float(os.getenv("TRADING_MAX_DAILY_LOSS_PCT", "0.02"))
+MAX_DAILY_LOSS_PCT = float(os.getenv("TRADING_MAX_DAILY_LOSS_PCT", "0"))
 # Daily stop as a share of the FUNDS (POSITION_BUDGET), independent of realized
 # equity. The percentage limit above is 0 whenever equity is <= 0, so it never
 # fires on an account in drawdown. 0 = off.
@@ -65,7 +65,7 @@ EQUITY_SINCE = int(float(os.getenv("TRADING_EQUITY_SINCE", "0") or 0))
 # worst day. 30 takes most of the available gain; past 45 the curve is nearly
 # flat and the sample thins, so there is no case for going further on this
 # evidence.
-REENTRY_COOLDOWN_MINUTES = float(os.getenv("TRADING_REENTRY_COOLDOWN_MINUTES", "30"))
+REENTRY_COOLDOWN_MINUTES = float(os.getenv("TRADING_REENTRY_COOLDOWN_MINUTES", "5"))
 
 # After a WINNING exit, refuse BOTH directions for this many minutes.
 #
@@ -88,8 +88,8 @@ REENTRY_COOLDOWN_MINUTES = float(os.getenv("TRADING_REENTRY_COOLDOWN_MINUTES", "
 # taken under.
 # Midday pause (blank/same times = off): no new entry between FROM and TO (ET) while today's
 # realized P&L is negative. A winning day is never paused.
-MIDDAY_PAUSE_FROM = os.getenv("TRADING_MIDDAY_PAUSE_FROM", "")
-MIDDAY_PAUSE_TO = os.getenv("TRADING_MIDDAY_PAUSE_TO", "")
+MIDDAY_PAUSE_FROM = os.getenv("TRADING_MIDDAY_PAUSE_FROM", "12:30")
+MIDDAY_PAUSE_TO = os.getenv("TRADING_MIDDAY_PAUSE_TO", "13:30")
 WIN_COOLDOWN_MINUTES = float(os.getenv("TRADING_WIN_COOLDOWN_MINUTES", "0"))
 
 # Consecutive losing trades before entries stop for the session. The daily

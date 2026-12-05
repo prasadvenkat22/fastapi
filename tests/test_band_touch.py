@@ -467,3 +467,22 @@ def test_put_downtrend_skips_addq_like_the_call_uptrend(monkeypatch):
     assert nodes.call_trend_ok(False, {})
     monkeypatch.setattr(nodes, "BAND_TOUCH_PUT_BELOW_SMA", False)
     assert not nodes.call_trend_ok(False, {})
+
+
+def test_midday_pause_only_when_the_day_is_losing(monkeypatch):
+    from trading_engine import equity
+    from datetime import datetime
+    class _D(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 4, 12, 45, tzinfo=tz)
+    monkeypatch.setattr(equity, "datetime", _D)
+    monkeypatch.setattr(equity, "MIDDAY_PAUSE_FROM", "12:30")
+    monkeypatch.setattr(equity, "MIDDAY_PAUSE_TO", "13:30")
+    monkeypatch.setattr(equity, "realized_today", lambda: -20.0)
+    assert equity.midday_pause_active()
+    monkeypatch.setattr(equity, "realized_today", lambda: 15.0)
+    assert not equity.midday_pause_active()
+    monkeypatch.setattr(equity, "MIDDAY_PAUSE_FROM", "")
+    monkeypatch.setattr(equity, "realized_today", lambda: -20.0)
+    assert not equity.midday_pause_active()

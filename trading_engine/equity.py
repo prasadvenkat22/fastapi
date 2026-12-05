@@ -86,6 +86,10 @@ REENTRY_COOLDOWN_MINUTES = float(os.getenv("TRADING_REENTRY_COOLDOWN_MINUTES", "
 #
 # 0 disables it, which is the state every measurement in sections 27-51 was
 # taken under.
+# Midday pause (blank/same times = off): no new entry between FROM and TO (ET) while today's
+# realized P&L is negative. A winning day is never paused.
+MIDDAY_PAUSE_FROM = os.getenv("TRADING_MIDDAY_PAUSE_FROM", "")
+MIDDAY_PAUSE_TO = os.getenv("TRADING_MIDDAY_PAUSE_TO", "")
 WIN_COOLDOWN_MINUTES = float(os.getenv("TRADING_WIN_COOLDOWN_MINUTES", "0"))
 
 # Consecutive losing trades before entries stop for the session. The daily
@@ -240,6 +244,36 @@ def entry_cap_reached() -> bool:
         logger.info("Entry cap: %d engine entries today, at the %d cap — no new entries.",
                     n, MAX_ENTRIES_PER_DAY)
         return True
+    return False
+
+
+def realized_today() -> float:
+    try:
+        db = SessionLocal()
+        try:
+            start = _today_start()
+            rows = db.query(TradeHistory.realized_pnl_dollars, TradeHistory.closed_at).all()
+            return sum(float(p or 0) for p, c in rows if c is not None and c.astimezone(NY) >= start)
+        finally:
+            db.close()
+    except Exception:
+        return 0.0
+
+
+def midday_pause_active() -> bool:
+    """True inside the pause window while today's closed trades are net negative."""
+    if not MIDDAY_PAUSE_FROM or not MIDDAY_PAUSE_TO or MIDDAY_PAUSE_FROM == MIDDAY_PAUSE_TO:
+        return False
+    try:
+        now = datetime.now(NY).strftime("%H:%M")
+        if not (MIDDAY_PAUSE_FROM <= now < MIDDAY_PAUSE_TO):
+            return False
+        pnl = realized_today()
+        if pnl < 0:
+            logger.info("Midday pause %s-%s: the day is %.2f, no new entry.", MIDDAY_PAUSE_FROM, MIDDAY_PAUSE_TO, pnl)
+            return True
+    except Exception:
+        pass
     return False
 
 

@@ -19,7 +19,7 @@ from GENAI.vector_stores import VoyageEmbeddings
 from . import tradier_orders
 from .breadth_history import RECENT_WINDOW_MINUTES, record_and_summarize
 from .equity import (MAX_CONSECUTIVE_LOSSES, blocked_direction, consecutive_losses_today,
-                     current_equity, entry_cap_reached, win_pause_active)
+                     current_equity, entry_cap_reached, win_pause_active, midday_pause_active)
 from . import playbook as PB
 from . import exit_rules as XR
 from .playbook import strikes_for, thresholds_for, window_for, window_for_direction
@@ -1455,7 +1455,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             tb["touch"] = entry_touch(tb)
         if tb and tb["touch"] and not halt:
             _bull = tb["touch"] == "LOWER"
-            if win_pause_active() or entry_cap_reached():
+            if win_pause_active() or entry_cap_reached() or midday_pause_active():
                 pass
             elif blocked_direction() == ("bullish" if _bull else "bearish"):
                 pass

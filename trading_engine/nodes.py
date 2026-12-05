@@ -215,7 +215,7 @@ _news_cache: dict = {}
 # 266). 10-05 12:22 ET: QQQ reached the 20-SMA in a $0.48-wide band and the
 # exit sold a 751/753 call spread at +0.3%, $0. Below the floor the position
 # keeps its take profit, stop and force close. 0 = the old behaviour.
-BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20") or 0)
+BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "40") or 0)
 
 
 # No NEW put spreads after this time (ET, HH:MM): late-day gamma makes a short-dated QQQ put

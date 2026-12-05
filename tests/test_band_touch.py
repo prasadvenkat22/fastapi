@@ -116,7 +116,7 @@ def test_sma_exit_waits_for_the_minimum_profit(monkeypatch):
 def test_min_profit_row_is_on_the_qqq_card():
     from trading_engine import settings_overrides as so
     s = so.BY_KEY["TRADING_BAND_TOUCH_MIN_PROFIT_PCT"]
-    assert (s.book, s.order, s.default) == ("qqq", 71, "20")
+    assert (s.book, s.order, s.default) == ("qqq", 71, "40")
 
 
 def test_strike_placement_itm_and_atm(monkeypatch):

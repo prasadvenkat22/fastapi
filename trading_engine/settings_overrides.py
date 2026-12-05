@@ -319,7 +319,7 @@ REGISTRY: tuple[Setting, ...] = (
             "~70-75% of the width, profits on a small snap back. On = at the money: long at the "
             "money, short one width out -- cheaper and pays more on a big move, loses value if QQQ "
             "only drifts."),
-    Setting("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20-SMA exit: minimum profit", G_ENGINE, "float", "20",
+    Setting("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20-SMA exit: minimum profit", G_ENGINE, "float", "40",
             "The QQQ engine sells when QQQ is back at the 20-SMA only if the spread is up at least "
             "this much. Below it the trade keeps running to the take profit, the stop or 15:45. "
             "0 = sell at the 20-SMA whatever the profit.", "%", 0, 200),

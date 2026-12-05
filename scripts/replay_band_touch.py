@@ -91,6 +91,8 @@ class Cfg:
     # ADDQ entry minimum + 30-min direction (skipped on QQQ's own trend), midday pause on a losing day.
     live_gates: bool = False
     put_needs_trend: bool = True
+    bypass_calls: bool = True            # a call passing QQQ's own uptrend skips the ADDQ gate
+    bypass_puts: bool = True
     put_end: str = "14:00"
     addq_entry_min: float = 0.10
     addq_slope_min: float = 0.01
@@ -648,7 +650,7 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                 strong = r is not None and ((call and r >= cfg.addq_exempt) or (not call and r <= -cfg.addq_exempt))
                 if not strong and ((call and rp >= 100 - cfg.extreme_pct) or (not call and rp <= cfg.extreme_pct)):
                     continue
-            if not trend and r is not None:
+            if not (trend and (cfg.bypass_calls if call else cfg.bypass_puts)) and r is not None:
                 j = max(0, i - cfg.addq_slope_minutes)
                 if i - j < cfg.addq_partial_min:
                     continue

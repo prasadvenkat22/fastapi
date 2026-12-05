@@ -492,3 +492,28 @@ def test_midday_pause_only_when_the_day_is_losing(monkeypatch):
     monkeypatch.setattr(equity, "MIDDAY_PAUSE_FROM", "")
     monkeypatch.setattr(equity, "realized_today", lambda: -20.0)
     assert not equity.midday_pause_active()
+
+
+def test_quote_recorder_writes_real_spread_quotes_and_never_raises(monkeypatch, tmp_path):
+    import json
+    from trading_engine import quote_recorder as qr, tradier_orders
+    q = {"A": {"bid": 2.0, "ask": 2.1}, "B": {"bid": 1.2, "ask": 1.3}}
+    sq = qr.spread_quote(q, "A", "B")
+    assert sq["bid"] == 0.7 and sq["ask"] == 0.9 and sq["mid"] == 0.8      # long bid - short ask, long ask - short bid
+    assert qr.spread_quote({"A": q["A"]}, "A", "B") is None                  # a missing leg is unquoted
+    assert qr.spread_quote({"A": {"bid": 2.1, "ask": 2.0}, "B": q["B"]}, "A", "B") is None   # crossed
+    path = tmp_path / "quotes.jsonl"
+    monkeypatch.setattr(qr, "PATH", str(path))
+    monkeypatch.setattr(tradier_orders, "quotes", lambda syms: {s: {"bid": 1.0, "ask": 1.1} for s in syms})
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    mid_day = datetime(2026, 12, 4, 11, 0, tzinfo=ZoneInfo("America/New_York"))
+    qr.record({"spot": 656.7, "ema_signal": "CALL"}, mid_day)
+    row = json.loads(path.read_text().splitlines()[0])
+    assert row["spot"] == 656.7 and row["signal"] == "CALL" and "call" in row and "put" in row
+    assert row["call"]["long"] != row["call"]["short"]
+    monkeypatch.setattr(tradier_orders, "quotes", lambda syms: (_ for _ in ()).throw(RuntimeError("down")))
+    qr.record({"spot": 656.7}, mid_day)                                      # a quote outage never raises
+    monkeypatch.setattr(qr, "ENABLED", False)
+    qr.record({"spot": 656.7}, mid_day)
+    assert len(path.read_text().splitlines()) == 1

@@ -1453,6 +1453,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
         tb = _band_touch()
         if tb:
             tb["touch"] = entry_touch(tb)
+            from .quote_recorder import record as _record_quotes
+            _record_quotes(tb)
         if tb and tb["touch"] and not halt:
             _bull = tb["touch"] == "LOWER"
             if win_pause_active() or entry_cap_reached() or midday_pause_active():

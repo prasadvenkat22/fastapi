@@ -345,6 +345,9 @@ REGISTRY: tuple[Setting, ...] = (
             "0 = the mid only; an entry that does not fill there is not taken.", "", 0, 10),
     Setting("TRADING_MID_ENTRY_WAIT_SECONDS", "Mid order: entry wait", G_ENGINE, "float", "20",
             "Seconds an entry rests at each price before it is cancelled.", "s", 2, 30),
+    Setting("TRADING_QUOTE_RECORDER", "Record the spread quotes each cycle", G_ENGINE, "bool", "true",
+            "Writes the real bid/ask of the call and put spread the engine would trade to quotes.jsonl, "
+            "so the replay can be priced from real quotes. Never changes a trade."),
     Setting("TRADING_MID_STEP", "Mid order: step", G_ENGINE, "float", "0.02",
             "How much each re-price moves toward the bid/ask, per spread.", "$", 0.01, 0.50),
     Setting("TRADING_MID_STEP_SECONDS", "Mid order: wait per step", G_ENGINE, "float", "6",

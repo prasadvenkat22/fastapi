@@ -121,6 +121,7 @@ class Cfg:
     loss_cd: float = 5.0
     max_entries: int = 15
     max_streak: int = 3
+    day_stop: float = 0.0   # live daily funds stop: no new entry once the day's realized P&L is at or below -day_stop ($); 0 = off
     sd: float = 2.0
     period: int = 20
     # Confirmed-reversal entry (0 = off, enter on the touch). A touch only ARMS the
@@ -589,6 +590,8 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                 continue
             if last[1] < 0 and age < cfg.loss_cd and last[2] == call:
                 continue
+        if cfg.day_stop and day_pnl <= -cfg.day_stop:
+            continue
         if entries >= cfg.max_entries or streak >= cfg.max_streak:
             continue
         if p_random <= 0 and refused(call, b, cfg):

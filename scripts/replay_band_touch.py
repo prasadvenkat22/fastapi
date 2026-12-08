@@ -94,6 +94,7 @@ class Cfg:
     bypass_calls: bool = True            # a call passing QQQ's own uptrend skips the ADDQ gate
     bypass_puts: bool = True
     put_end: str = "14:00"
+    regime_sma: int = 0       # SMA length of the ema_mode 3/4 regime (0 = cfg.period); the exits and gates keep cfg.period
     call_end: str = "15:30"   # no new call entry from this time (live has no call cutoff)
     addq_entry_min: float = 0.10
     addq_slope_min: float = 0.01
@@ -508,12 +509,13 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                 continue
         if cfg.ema_mode in (3, 4):
             nb = cfg.ema_bars
-            if i < cfg.period + nb + 2:
+            rp = cfg.regime_sma or cfg.period
+            if i < rp + nb + 2:
                 continue
-            sma_now = float(day.c[i - cfg.period:i].mean())
+            sma_now = float(day.c[i - rp:i].mean())
             sb = nb if cfg.sma_slope_bars == 0 else max(cfg.sma_slope_bars, 1)
-            sma_then = float(day.c[i - cfg.period - sb:i - sb].mean())
-            sma_prev = float(day.c[i - 1 - cfg.period:i - 1].mean())
+            sma_then = float(day.c[i - rp - sb:i - sb].mean())
+            sma_prev = float(day.c[i - 1 - rp:i - 1].mean())
             gap, gap_prev = float(e[i - 1]) - sma_now, float(e[i - 2]) - sma_prev
             up = gap >= cfg.ema_gap and gap > gap_prev and ema_slope > cfg.ema_min and (cfg.sma_slope_bars < 0 or sma_now - sma_then > 0)
             dn = -gap >= cfg.ema_gap and gap < gap_prev and ema_slope < -cfg.ema_min and (cfg.sma_slope_bars < 0 or sma_now - sma_then < 0)

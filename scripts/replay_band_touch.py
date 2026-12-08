@@ -94,6 +94,7 @@ class Cfg:
     bypass_calls: bool = True            # a call passing QQQ's own uptrend skips the ADDQ gate
     bypass_puts: bool = True
     put_end: str = "14:00"
+    call_end: str = "15:30"   # no new call entry from this time (live has no call cutoff)
     addq_entry_min: float = 0.10
     addq_slope_min: float = 0.01
     addq_slope_minutes: int = 30
@@ -634,6 +635,8 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
             if sg * vp > 0 and sg * vs < cfg.vw_decay * sg * vp:
                 continue
         if cfg.live_gates:
+            if call and now.time() >= _hm(cfg.call_end):
+                continue
             if (not call) and now.time() >= _hm(cfg.put_end):
                 continue
             if _hm(cfg.pause_from) <= now.time() < _hm(cfg.pause_to) and day_pnl < 0:

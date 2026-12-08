@@ -94,6 +94,9 @@ class Cfg:
     bypass_calls: bool = True            # a call passing QQQ's own uptrend skips the ADDQ gate
     bypass_puts: bool = True
     put_end: str = "14:00"
+    stop_hold_addq: float = 0.0   # >0: do not stop out while ADDQ has risen (call) / fallen (put) by this much over stop_hold_min bars
+    stop_hold_min: int = 10
+    stop_hold_floor: float = -70.0  # ... unless the return is at or below this
     regime_sma: int = 0       # SMA length of the ema_mode 3/4 regime (0 = cfg.period); the exits and gates keep cfg.period
     call_end: str = "15:30"   # no new call entry from this time (live has no call cutoff)
     addq_entry_min: float = 0.10
@@ -486,6 +489,10 @@ def run_day(day: Day, cfg: Cfg, fills: str = "mid", rng: random.Random | None = 
                         pos["s_since"] = None
                         held = 0.0
                 hard = cfg.hard_stop < 0 and ret <= cfg.hard_stop
+                if breach and cfg.stop_hold_addq > 0 and ret > cfg.stop_hold_floor and day.d in BREADTH and i >= cfg.stop_hold_min:
+                    br_now, br_then = float(BREADTH[day.d][i - 1]), float(BREADTH[day.d][i - 1 - cfg.stop_hold_min])
+                    if not (np.isnan(br_now) or np.isnan(br_then)) and (br_now - br_then) * (1 if call else -1) >= cfg.stop_hold_addq:
+                        breach = False
                 if breach and (hard or cfg.confirm <= 0 or held >= cfg.confirm - 10 / 60):
                     close(when, v, "STOP_LOSS")
                     break

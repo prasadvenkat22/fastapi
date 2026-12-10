@@ -93,7 +93,7 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_POSITION_BUDGET", "QQQ 0DTE budget", G_BUCKETS, "float", "230",
             "Capital the engine sizes a QQQ same-day entry against (realised equity, daily-loss "
             "limit and position risk are all scaled from it).", "$", 0, 1_000_000),
-    Setting("TRADING_MIN_ONE_CONTRACT", "QQQ engine: at least 1 contract", G_BUCKETS, "bool", "true",
+    Setting("TRADING_MIN_ONE_CONTRACT", "QQQ engine: at least 1 contract", G_BUCKETS, "bool", "false",
             "The engine's caps are fractions of its budget (entry 20%, tail 15%, a 6% daily-loss limit), so on a "
             "small budget they round every entry to 0. On: buy 1 contract when one fits the budget and buying "
             "power. One stop-out can exceed the daily-loss limit and halt the day."),
@@ -101,9 +101,9 @@ REGISTRY: tuple[Setting, ...] = (
             "Most entries the engine makes in one session. 0 = no cap.", "", 0, 50),
     Setting("TRADING_BAND_TOUCH_START", "Entries start (ET)", G_BUCKETS, "time", "09:40", "First entry time (ET)."),
     Setting("TRADING_BAND_TOUCH_END", "Entries end (ET)", G_BUCKETS, "time", "15:00", "Last entry time (ET). Entries after 14:00 are allowed only here."),
-    Setting("TRADING_BAND_TOUCH_WIDTH", "Band touch: spread width (morning)", G_BUCKETS, "float", "3",
+    Setting("TRADING_BAND_TOUCH_WIDTH", "Band touch: spread width (morning)", G_BUCKETS, "float", "2",
             "Strike width of the in-the-money debit spread, before the afternoon time below.", "$", 1, 10),
-    Setting("TRADING_BAND_TOUCH_WIDTH_PM", "Band touch: spread width (afternoon)", G_BUCKETS, "float", "3",
+    Setting("TRADING_BAND_TOUCH_WIDTH_PM", "Band touch: spread width (afternoon)", G_BUCKETS, "float", "2",
             "Strike width from the afternoon time on. Same as the morning width = one width all day.", "$", 1, 10),
     Setting("TRADING_BAND_TOUCH_PM_FROM", "Band touch: afternoon from", G_BUCKETS, "time", "13:00",
             "Entries at or after this time (ET) use the afternoon width."),
@@ -221,7 +221,7 @@ REGISTRY: tuple[Setting, ...] = (
     # Section 228. The 0DTE group below is orphans.py, which manages positions the
     # engine did NOT open; the QQQ bucket's trades exit on these instead.
     # Stop and profit first (operator, 2026-10-04).
-    Setting("TRADING_ENGINE_STOP_PCT", "QQQ engine stop loss", G_ENGINE, "float", "-50",
+    Setting("TRADING_ENGINE_STOP_PCT", "QQQ engine stop loss", G_ENGINE, "float", "-35",
             "Sell the engine's QQQ spread when its return on cost falls to this.", "%", -100, 0),
     Setting("TRADING_STOP_CONFIRM_MINUTES", "QQQ engine stop confirmation", G_ENGINE, "float", "1",
             "Minutes the engine's stop level must hold before it sells. 0 = the first reading "
@@ -319,7 +319,7 @@ REGISTRY: tuple[Setting, ...] = (
             "~70-75% of the width, profits on a small snap back. On = at the money: long at the "
             "money, short one width out -- cheaper and pays more on a big move, loses value if QQQ "
             "only drifts."),
-    Setting("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20-SMA exit: minimum profit", G_ENGINE, "float", "40",
+    Setting("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20-SMA exit: minimum profit", G_ENGINE, "float", "20",
             "The QQQ engine sells when QQQ is back at the 20-SMA only if the spread is up at least "
             "this much. Below it the trade keeps running to the take profit, the stop or 15:45. "
             "0 = sell at the 20-SMA whatever the profit.", "%", 0, 200),

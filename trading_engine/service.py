@@ -24,7 +24,7 @@ from .equity import current_equity
 from .graph import run_trading_cycle
 from .nodes import POSITION_BUDGET, TAKE_PROFIT_PCT, is_past_force_close
 from .setup_vector_store import store_trade_setup
-from . import orphans, tradier_orders, weekly_shadow
+from . import orphans, position_recorder, tradier_orders, weekly_shadow
 from .state import TradingState
 
 # The only underlying this engine trades. Used to scope the broker
@@ -502,6 +502,9 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
         )
         pre_close_current_value = current_value
         pre_close_return_pct = position.return_pct
+        position_recorder.record_position(
+            open_row, spot, market_quote, current_value, pre_close_return_pct,
+            max(position.peak_return_pct or 0.0, pre_close_return_pct))
         # Ratchet before the rules run, so a peak set this cycle is visible to
         # the retracement check in the same cycle rather than one late.
         if pre_close_return_pct > position.peak_return_pct:
@@ -606,6 +609,11 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                 _route_order(open_row, _left, opening=False, limit_price=exit_value,
                              label=open_row.playbook or open_row.strategy)
 
+        position_recorder.record_close(
+            open_row, final_state.get("exit_reason"), pre_close_current_value, market_quote, exit_value,
+            bool(order_result and order_result.get("filled") is True), pre_close_return_pct,
+            open_row.peak_return_pct, per_spread * open_row.quantity * 100,
+            rejected=bool(_close_rejected(order_result)))
         if _close_rejected(order_result):
             logger.error(
                 "EXIT REJECTED [%s]: %s %s/%s x%d is STILL OPEN. Nothing booked, "
@@ -690,6 +698,7 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                 )
                 new_position = None
             else:
+                _decision_price = new_position.entry_net_debit
                 _opened = _route_order(
                     new_position, new_position.quantity, opening=True,
                     limit_price=new_position.entry_net_debit,
@@ -701,6 +710,9 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                     # The row records the real fill: price and size.
                     new_position.entry_net_debit = float(_opened["fill_price"])
                     new_position.quantity = int(_opened.get("filled_qty") or new_position.quantity)
+                position_recorder.record_open(
+                    new_position, _decision_price, new_position.entry_net_debit,
+                    bool(_opened and _opened.get("filled") is True))
                 if _open_rejected(_opened):
                     # No row. See _open_rejected for the session this cost.
                     logger.error(

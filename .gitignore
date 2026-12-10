@@ -47,3 +47,5 @@ scratch/
 decisions.jsonl
 
 quotes.jsonl
+positions.jsonl
+trades.jsonl

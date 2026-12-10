@@ -116,7 +116,7 @@ def test_sma_exit_waits_for_the_minimum_profit(monkeypatch):
 def test_min_profit_row_is_on_the_qqq_card():
     from trading_engine import settings_overrides as so
     s = so.BY_KEY["TRADING_BAND_TOUCH_MIN_PROFIT_PCT"]
-    assert (s.book, s.order, s.default) == ("qqq", 71, "40")
+    assert (s.book, s.order, s.default) == ("qqq", 71, "20")
 
 
 def test_strike_placement_itm_and_atm(monkeypatch):
@@ -229,8 +229,8 @@ def test_afternoon_width_switches_at_pm_from(monkeypatch):
 
 def test_afternoon_width_settings_are_on_the_qqq_card():
     from trading_engine import settings_overrides as so
-    assert so.BY_KEY["TRADING_BAND_TOUCH_WIDTH"].default == "3"
-    assert (so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].book, so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].default) == ("qqq", "3")
+    assert so.BY_KEY["TRADING_BAND_TOUCH_WIDTH"].default == "2"
+    assert (so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].book, so.BY_KEY["TRADING_BAND_TOUCH_WIDTH_PM"].default) == ("qqq", "2")
     assert so.BY_KEY["TRADING_BAND_TOUCH_PM_FROM"].default == "13:00"
 
 

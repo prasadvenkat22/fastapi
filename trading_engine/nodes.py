@@ -47,7 +47,7 @@ KILL_SWITCH_PATH = "KILL_SWITCH.txt"
 
 # Debit-spread strategy config — see execution_risk_agent below.
 POSITION_BUDGET = float(os.getenv("TRADING_POSITION_BUDGET", "230"))
-MIN_ONE_CONTRACT = os.getenv("TRADING_MIN_ONE_CONTRACT", "true").lower() == "true"   # section 249
+MIN_ONE_CONTRACT = os.getenv("TRADING_MIN_ONE_CONTRACT", "false").lower() == "true"   # section 249
 
 
 def cap_to_buying_power(quantity: int, per_contract: float) -> int:
@@ -215,7 +215,7 @@ _news_cache: dict = {}
 # 266). 10-05 12:22 ET: QQQ reached the 20-SMA in a $0.48-wide band and the
 # exit sold a 751/753 call spread at +0.3%, $0. Below the floor the position
 # keeps its take profit, stop and force close. 0 = the old behaviour.
-BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "40") or 0)
+BAND_TOUCH_MIN_PROFIT_PCT = float(os.getenv("TRADING_BAND_TOUCH_MIN_PROFIT_PCT", "20") or 0)
 
 
 # No NEW put spreads after this time (ET, HH:MM): late-day gamma makes a short-dated QQQ put

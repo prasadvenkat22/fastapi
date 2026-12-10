@@ -2,8 +2,8 @@
 
 WHY. quote_recorder.py stores the spread the engine WOULD pick; it says nothing about the spread it
 HOLDS, and after 10-16 decisions.jsonl carries no booked prices at all. The replay therefore still
-prices every held minute and every exit with a formula, and live ran ~$120/day worse than it (week of
-11-30). Two append-only JSON-lines files, bind-mounted at /app beside quotes.jsonl:
+prices every held minute and every exit with a formula, so its dollars cannot be checked against live
+fills. Two append-only JSON-lines files, bind-mounted at /app beside quotes.jsonl:
 
   positions.jsonl  one row per cycle while a position is open: spot, the real bid/ask/mid of the
                    held spread, the engine's mark, return and peak, minutes held.

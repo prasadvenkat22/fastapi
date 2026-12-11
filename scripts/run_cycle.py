@@ -150,6 +150,13 @@ async def _run() -> int:
     except Exception:
         logger.debug("ORB preview skipped.", exc_info=True)
 
+    # Prior-day high/low breakout preview: same idea, never places an order.
+    try:
+        from trading_engine import pdhl_preview
+        pdhl_preview.observe(now)
+    except Exception:
+        logger.debug("PDHL preview skipped.", exc_info=True)
+
     db = SessionLocal()
     try:
         state = await execute_and_persist_cycle(db)

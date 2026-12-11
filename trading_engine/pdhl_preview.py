@@ -1,0 +1,161 @@
+"""Prior-day high/low breakout PREVIEW ("PDHL go"): logs what the trade would have done. It never places an order.
+
+WHY. scripts/strategy_sweep.py tested 21 rules x 4 exits (84 combinations) on 60 sessions with vol calibrated to the real
+quotes and a coin-flip control for each. Most rules, including every rule the engine uses, lost to their own coin flip. One
+survived: a close beyond YESTERDAY's high or low, followed. Under SL-35/TP+40 it made about +$5.40/session (t=+2.4, positive
+in every third, still +$3.40 with a doubled half-spread). Best of 84 tries is NOT significant once corrected, and the pricing
+is modelled, so this records real-quote forward evidence and trades nothing. Pre-registered 2026-12-11; rules are never refitted.
+
+RULES. The first completed 5-minute bar from 09:45 to 14:00 ET that closes above the prior day's high (call) or below the
+prior day's low (put) is the signal; one signal a day. Hypothetical trade: ATM debit vertical, width 2, entered at the quoted
+ask in the cycle the bar completes. Exit, checked at each completed 5-minute bar from the real quotes of the HELD strikes:
+bid <= -35% of the entry -> exit at the bid; mid >= +40% -> exit at mid - 0.01; 15:45 -> the bid. BOTH sides are tracked from
+the same bar so the inverse (the other side) and the coin-flip control (their average) can be scored.
+
+Rows (pdhl_signals.jsonl): "session" (one a day, so no-signal days count), "signal", "mark" (per bar, both sides), "exit"
+(per side, with the hypothetical $ per share). Every public function swallows its errors. Off with TRADING_PDHL_PREVIEW=false.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import datetime, time as dtime, timedelta
+from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
+
+NY = ZoneInfo("America/New_York")
+ENABLED = os.getenv("TRADING_PDHL_PREVIEW", "true").lower() == "true"
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATH = os.getenv("TRADING_PDHL_PATH", os.path.join(_ROOT, "pdhl_signals.jsonl"))
+STATE_PATH = os.getenv("TRADING_PDHL_STATE_PATH", os.path.join(_ROOT, "pdhl_state.json"))
+WIDTH = 2.0
+ENTRY_START, ENTRY_END, FORCE = dtime(9, 45), dtime(14, 0), dtime(15, 45)
+STOP_PCT, TP_PCT, TP_SHAVE = -35.0, 40.0, 0.01
+
+
+def signal_for(bars: list, prior: "dict | None", state: dict) -> "dict | None":
+    """Pure. First completed bar in the entry window closing beyond yesterday's high/low; once a day."""
+    if not prior or state.get("signalled"):
+        return None
+    for j in range(state.get("seen", 0), len(bars)):
+        b = bars[j]
+        t = datetime.strptime(b["time"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")
+        state["seen"] = j + 1
+        if not (ENTRY_START <= (t + timedelta(minutes=5)).time() <= ENTRY_END):     # bar close time
+            continue
+        c = float(b["close"])
+        if c > prior["high"] or c < prior["low"]:
+            state["signalled"] = True
+            return {"call": c > prior["high"], "bar": b["time"], "spot": c,
+                    "prior_high": prior["high"], "prior_low": prior["low"]}
+    return None
+
+
+def exit_check(entry: float, bid: "float | None", mid: "float | None", t: dtime) -> "tuple | None":
+    """Pure. (reason, exit price per share) or None. Needs a real two-sided quote; no quote -> no decision."""
+    if entry <= 0 or bid is None or mid is None:
+        return None
+    if bid / entry - 1 <= STOP_PCT / 100.0:
+        return "STOP", bid
+    if mid / entry - 1 >= TP_PCT / 100.0:
+        return "TP", round(mid - TP_SHAVE, 4)
+    if t >= FORCE:
+        return "FORCE", bid
+    return None
+
+
+def _strikes(spot: float) -> dict:
+    atm = float(round(spot))
+    return {"call": (atm, atm + WIDTH), "put": (atm, atm - WIDTH)}
+
+
+def _book(strikes: tuple, cp: str) -> dict:
+    from . import tradier_orders
+    from .data_feed import today_expiry
+    from .quote_recorder import spread_quote
+    ex = today_expiry()
+    ls, ss = (tradier_orders.occ_symbol("QQQ", ex, cp, strikes[0]), tradier_orders.occ_symbol("QQQ", ex, cp, strikes[1]))
+    return spread_quote(tradier_orders.quotes([ls, ss]), ls, ss) or {"bid": None, "ask": None, "mid": None}
+
+
+def _prior_day(now: datetime) -> "dict | None":
+    import httpx
+    from . import tradier_orders
+    today = now.strftime("%Y-%m-%d")
+    r = httpx.get(f"{tradier_orders._base()}/markets/history",
+                  params={"symbol": "QQQ", "interval": "daily", "start": (now - timedelta(days=10)).strftime("%Y-%m-%d"),
+                          "end": today}, headers=tradier_orders._headers(), timeout=10.0)
+    r.raise_for_status()
+    rows = ((r.json() or {}).get("history") or {}).get("day") or []
+    rows = [rows] if isinstance(rows, dict) else rows
+    rows = [d for d in rows if str(d.get("date")) < today]
+    return {"high": float(rows[-1]["high"]), "low": float(rows[-1]["low"]), "date": rows[-1]["date"]} if rows else None
+
+
+def _load_state(day: str) -> dict:
+    try:
+        with open(STATE_PATH, encoding="utf-8") as fh:
+            st = json.load(fh)
+        if st.get("day") == day:
+            return st
+    except (OSError, ValueError):
+        pass
+    return {"day": day}
+
+
+def _append(row: dict) -> None:
+    with open(PATH, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+def observe(now: "datetime | None" = None) -> None:
+    """Called once a cycle. Cheap unless a new 5-minute bar has completed. Never raises."""
+    if not ENABLED:
+        return
+    try:
+        from .orb_preview import _bars_today
+        now = now or datetime.now(NY)
+        t = now.time()
+        if now.weekday() >= 5 or t < dtime(9, 45) or t > dtime(15, 59):
+            return
+        day = now.strftime("%Y-%m-%d")
+        state = _load_state(day)
+        done = int(((now.hour * 60 + now.minute) - (9 * 60 + 30)) // 5)
+        if state.get("fetched_bars", 0) >= done:
+            return
+        state["fetched_bars"] = done
+        stamp = datetime.now(NY).isoformat(timespec="seconds")
+        if "prior" not in state:
+            state["prior"] = _prior_day(now)
+        if not state.get("session_logged") and state.get("prior"):
+            state["session_logged"] = True
+            _append({"t": stamp, "day": day, "kind": "session", "prior": state["prior"]})
+        bars = _bars_today(now.replace(tzinfo=None) if now.tzinfo else now)
+        sig = signal_for(bars, state.get("prior"), state)
+        if sig:
+            legs = {}
+            for cp, strikes in _strikes(sig["spot"]).items():
+                book = _book(strikes, cp)
+                legs[cp] = {"long": strikes[0], "short": strikes[1], "entry": book.get("ask"), "open": book.get("ask") is not None}
+            state["legs"], state["sig_call"] = legs, sig["call"]
+            _append({"t": stamp, "day": day, "kind": "signal", "side": "CALL" if sig["call"] else "PUT", **sig,
+                     "books": {cp: {**{k: v for k, v in leg.items() if k != "open"}} for cp, leg in legs.items()}})
+        for cp, leg in (state.get("legs") or {}).items():
+            if not leg.get("open"):
+                continue
+            book = _book((leg["long"], leg["short"]), cp)
+            if (leg["entry"] and book.get("bid") is not None):
+                _append({"t": stamp, "day": day, "kind": "mark", "side": cp.upper(), "bid": book["bid"], "mid": book["mid"],
+                         "ask": book.get("ask"), "entry": leg["entry"]})
+            res = exit_check(float(leg["entry"] or 0), book.get("bid"), book.get("mid"), now.time())
+            if res:
+                leg["open"] = False
+                _append({"t": stamp, "day": day, "kind": "exit", "side": cp.upper(), "reason": res[0], "exit": res[1],
+                         "entry": leg["entry"], "per_share": round(res[1] - leg["entry"], 4),
+                         "chosen": (cp == "call") == bool(state.get("sig_call"))})
+        with open(STATE_PATH, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+    except Exception:
+        logger.debug("PDHL preview skipped this cycle.", exc_info=True)

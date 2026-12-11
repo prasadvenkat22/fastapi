@@ -27,7 +27,7 @@ def test_every_book_has_the_same_core_rows_in_the_same_order():
 def test_global_card():
     assert [s.label for s in _card("global")] == [
         "Work orders from the mid", "Account floor", "Daily loss limit", "Force close",
-        "Stop confirmation counts total minutes"]
+        "Stop confirmation counts total minutes", "Weekly CRWV live trading"]
 
 
 def test_orders_are_unique_within_a_card():
@@ -68,3 +68,11 @@ def test_schedule_shows_the_setting_over_the_cron(monkeypatch):
     assert schedule._max_trades("weekly", "Single-stock 7-day", 3) == 5
     assert schedule._max_trades("weekly", "Single-stock 3-day", 3) == 3
     assert schedule._max_trades("dte0", "Single-stock 0DTE", 4) == 4
+
+
+def test_manual_trade_exit_rows_are_on_the_stock_card():
+    labels = [s.label for s in _card("s0")]
+    for want in ("Stop loss", "Take profit", "Profit lock: arms at", "Profit books at (sells if back to)",
+                 "Stall: exit after (minutes)", "Stall: starts watching at"):
+        assert want in labels, want
+    assert so.BY_KEY["TRADING_WEEKLY_LIVE"].default == "false"

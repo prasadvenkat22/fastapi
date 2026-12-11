@@ -416,6 +416,9 @@ REGISTRY: tuple[Setting, ...] = (
             "above the stop starts it over. On: every minute past the stop counts and a recovery "
             "only pauses the count. Applies to the QQQ engine and to same-day stock and manual "
             "spreads."),
+    Setting("TRADING_WEEKLY_LIVE", "Weekly CRWV live trading", G_ENGINE, "bool", "false",
+            "The weekly shadow book places REAL orders for the symbols and variants it is allowed to trade "
+            "(CRWV call at present). Off = it only records. Independent of the bucket switches."),
     Setting("TRADING_ORPHAN_STALL_ARM", "Stall starts watching at", G_0DTE, "float", "0",
             "The same-day stall only watches once the peak gain reaches this. After that every "
             "new high resets the watch to that level (a local max) and restarts the stall window. "
@@ -715,7 +718,10 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 91, "Live ORB: backstop stop"),
     "TRADING_ENGINE_EMA9_CUT_MIN_PCT": ("qqq", 88, "EMA9 cut: minimum return"),
     "TRADING_ORPHAN_PROFIT_LOCK_ARM_PCT": ("s0", 72, "Profit lock: arms at"),
-    "TRADING_ORPHAN_PROFIT_LOCK_PCT": ("s0", 73, "Profit lock: sell if back to"),
+    "TRADING_ORPHAN_PROFIT_LOCK_PCT": ("s0", 73, "Profit books at (sells if back to)"),
+    "TRADING_ORPHAN_STALL_MINUTES": ("s0", 74, "Stall: exit after (minutes)"),
+    "TRADING_ORPHAN_STALL_ARM": ("s0", 75, "Stall: starts watching at"),
+    "TRADING_WEEKLY_LIVE": ("global", 60, "Weekly CRWV live trading"),
     "TRADING_STOP_CONFIRM_TOTAL": ("global", 50, "Stop confirmation counts total minutes"),
     "TRADING_TREND_CHECK_DTE0": ("s0", 41, "Trend check"),
     "TRADING_TREND_BARS_DTE0": ("s0", 42, "Trend check: window"),

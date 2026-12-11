@@ -150,6 +150,13 @@ async def _run() -> int:
     except Exception:
         logger.debug("ORB preview skipped.", exc_info=True)
 
+    # Strike ladder: real bid/ask of the 0DTE options around the money, so any spread can be replayed on real prices.
+    try:
+        from trading_engine import chain_ladder
+        chain_ladder.record(now)
+    except Exception:
+        logger.debug("Ladder recorder skipped.", exc_info=True)
+
     # Prior-day high/low breakout preview: same idea, never places an order.
     try:
         from trading_engine import pdhl_preview

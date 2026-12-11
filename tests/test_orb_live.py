@@ -32,6 +32,16 @@ def test_candidate_needs_enabled_filter_b_unused_day_and_time():
     assert OL.candidate(NOW, enabled=True, preview_state=dict(SIG, day="2026-12-11"), live_state={}) is None
 
 
+def test_width_setting_defaults_to_2_and_rejects_nonsense(monkeypatch):
+    monkeypatch.delenv("TRADING_ORB_LIVE_WIDTH", raising=False)
+    assert OL.width() == 2.0
+    monkeypatch.setenv("TRADING_ORB_LIVE_WIDTH", "4")
+    assert OL.width() == 4.0
+    for bad in ("0", "9", "x"):
+        monkeypatch.setenv("TRADING_ORB_LIVE_WIDTH", bad)
+        assert OL.width() == 2.0
+
+
 def test_structural_stop_levels():
     assert OL.structural_stop_hit(True, 649.4, 649.5) and not OL.structural_stop_hit(True, 650.0, 649.5)
     assert OL.structural_stop_hit(False, 653.1, 653.0) and not OL.structural_stop_hit(False, 652.0, 653.0)
@@ -105,7 +115,7 @@ def test_entry_places_one_contract_width_4_when_every_guard_passes(monkeypatch, 
     out = nodes._orb_entry(broker, NOW, False, False)
     pos = broker.get_open_position()
     assert out == ("BUY_CALL_SPREAD", OL.PLAYBOOK)
-    assert pos.quantity == 1 and pos.long_strike == 652.0 and pos.short_strike == 656.0 and pos.entry_net_debit == 1.90
+    assert pos.quantity == 1 and pos.long_strike == 652.0 and pos.short_strike == 654.0 and pos.entry_net_debit == 1.90
     assert OL.load_state(DAY)["stop"] == 649.5
 
 

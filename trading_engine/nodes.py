@@ -1410,7 +1410,7 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
         spot = float(fetch_qqq_spot())
         atm = round_to_strike(spot)
         long_strike = atm
-        short_strike = atm + orb_live.WIDTH if bullish else atm - orb_live.WIDTH
+        short_strike = atm + orb_live.width() if bullish else atm - orb_live.width()
         net_debit = fill_price(estimate_spread_value(strategy, long_strike, short_strike, spot), "buy")
         try:
             market = chain_vertical(fetch_option_chain(), option_type_for(strategy), long_strike, short_strike)

@@ -348,6 +348,9 @@ REGISTRY: tuple[Setting, ...] = (
             "default: the evidence is a formula-priced backtest with no proven direction edge."),
     Setting("TRADING_ORB_LIVE_MAX_DEBIT", "Live ORB: max spread price", G_ENGINE, "float", "2.5",
             "No live ORB entry if the width-4 spread asks more than this ($2.50 = $250 for one contract).", "$", 0.5, 4),
+    Setting("TRADING_ORB_LIVE_WIDTH", "Live ORB: spread width", G_ENGINE, "float", "2",
+            "Dollar width of the live ORB spread. 2 is the baseline; 4 is the pre-registered candidate D (about twice the "
+            "price and leverage, about $200-250 per contract).", "$", 1, 5),
     Setting("TRADING_ORB_LIVE_BACKSTOP_PCT", "Live ORB: backstop stop", G_ENGINE, "float", "-60",
             "A wide percentage stop for a dead data feed. The real stop is the far side of the opening range.", "%", -100, -10),
     Setting("TRADING_MID_ORDERS", "Work orders from the mid", G_ENGINE, "bool", "true",
@@ -708,6 +711,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ENGINE_EMA9_CUT": ("qqq", 87, "EMA9 cut exit"),
     "TRADING_ORB_LIVE": ("qqq", 89, "Live ORB (candidate D)"),
     "TRADING_ORB_LIVE_MAX_DEBIT": ("qqq", 90, "Live ORB: max spread price"),
+    "TRADING_ORB_LIVE_WIDTH": ("qqq", 92, "Live ORB: spread width"),
     "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 91, "Live ORB: backstop stop"),
     "TRADING_ENGINE_EMA9_CUT_MIN_PCT": ("qqq", 88, "EMA9 cut: minimum return"),
     "TRADING_ORPHAN_PROFIT_LOCK_ARM_PCT": ("s0", 72, "Profit lock: arms at"),

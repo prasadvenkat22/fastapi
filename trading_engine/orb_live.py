@@ -23,7 +23,18 @@ from datetime import datetime, time as dtime
 logger = logging.getLogger(__name__)
 
 ENABLED = os.getenv("TRADING_ORB_LIVE", "false").lower() == "true"
-WIDTH = 4.0
+WIDTH_DEFAULT = 2.0
+
+
+def width() -> float:
+    """Spread width in dollars (TRADING_ORB_LIVE_WIDTH). 4 is the pre-registered candidate D; 2 is the baseline."""
+    try:
+        w = float(os.getenv("TRADING_ORB_LIVE_WIDTH", str(WIDTH_DEFAULT)))
+    except ValueError:
+        return WIDTH_DEFAULT
+    return w if 1.0 <= w <= 5.0 else WIDTH_DEFAULT
+
+
 LAST_ENTRY = dtime(11, 0)
 PLAYBOOK = "ORB_D:BREAKOUT"
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

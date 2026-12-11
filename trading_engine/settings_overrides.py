@@ -342,6 +342,14 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ENGINE_EMA9_CUT_MIN_PCT", "EMA9 cut: minimum return", G_ENGINE, "float", "0",
             "The EMA9 cut only fires at or above this return. 0 = protect flat or winning trades; a negative value "
             "also cuts losers (the replay found that worse).", "%", -100, 100),
+    Setting("TRADING_ORB_LIVE", "Live ORB (candidate D)", G_ENGINE, "bool", "false",
+            "Trade the opening-range breakout the preview scores: 1 contract, width-4 spread, filter B only, one try a day "
+            "until 11:00 ET, structural stop, 9-EMA cut. Needs live orders on and buying power for the spread. OFF by "
+            "default: the evidence is a formula-priced backtest with no proven direction edge."),
+    Setting("TRADING_ORB_LIVE_MAX_DEBIT", "Live ORB: max spread price", G_ENGINE, "float", "2.5",
+            "No live ORB entry if the width-4 spread asks more than this ($2.50 = $250 for one contract).", "$", 0.5, 4),
+    Setting("TRADING_ORB_LIVE_BACKSTOP_PCT", "Live ORB: backstop stop", G_ENGINE, "float", "-60",
+            "A wide percentage stop for a dead data feed. The real stop is the far side of the opening range.", "%", -100, -10),
     Setting("TRADING_MID_ORDERS", "Work orders from the mid", G_ENGINE, "bool", "true",
             "Entries (QQQ engine and the stock books) rest at the spread's mid and are skipped if "
             "they do not fill. QQQ exits (take profit, 20-SMA target, and stops when 'stops at the "
@@ -698,6 +706,9 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ENGINE_PROFIT_LOCK_ARM_PCT": ("qqq", 72, "Profit lock: arms at"),
     "TRADING_ENGINE_PROFIT_LOCK_PCT": ("qqq", 73, "Profit lock: sell if back to"),
     "TRADING_ENGINE_EMA9_CUT": ("qqq", 87, "EMA9 cut exit"),
+    "TRADING_ORB_LIVE": ("qqq", 89, "Live ORB (candidate D)"),
+    "TRADING_ORB_LIVE_MAX_DEBIT": ("qqq", 90, "Live ORB: max spread price"),
+    "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 91, "Live ORB: backstop stop"),
     "TRADING_ENGINE_EMA9_CUT_MIN_PCT": ("qqq", 88, "EMA9 cut: minimum return"),
     "TRADING_ORPHAN_PROFIT_LOCK_ARM_PCT": ("s0", 72, "Profit lock: arms at"),
     "TRADING_ORPHAN_PROFIT_LOCK_PCT": ("s0", 73, "Profit lock: sell if back to"),

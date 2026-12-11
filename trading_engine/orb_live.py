@@ -1,0 +1,96 @@
+"""Live ORB candidate D: the opening-range breakout the preview scores, traded for real, 1 contract, width 4.
+
+OFF BY DEFAULT (TRADING_ORB_LIVE=false). It reuses orb_preview's signal, so what trades is exactly what the forward
+scorecard measures (column D: filter B, width-4 spread, structural stop, 9-EMA cut exit). Evidence is thin: a 60-session
+formula-priced backtest in which the baseline's inverse earned as much (no proven direction edge) and a 144-config search
+whose train/test rank correlation was -0.03. Going live is the owner's call, made 2026-12-11 against the pre-committed
+30-session rule; the guards below limit what that can cost.
+
+GUARDS. 1 contract; one attempt a day; only on a filter-B signal; only until 11:00 ET; the spread's ask debit must be at
+or under TRADING_ORB_LIVE_MAX_DEBIT; the engine's buying-power cap must leave 1 contract; the daily-loss halt applies; it
+never opens while any engine position is open. Exits (nodes.execution_risk_agent): force close, the structural stop (the
+underlying trades through the far side of the opening range), a 1-minute close beyond the 9-EMA at any return, and a wide
+percentage backstop for a dead data feed. One contract cannot scale out, so the backtest's half-off at 1.5R is NOT
+traded and the take profit and profit lock are skipped for these positions: winners run to the EMA9 cut.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import datetime, time as dtime
+
+logger = logging.getLogger(__name__)
+
+ENABLED = os.getenv("TRADING_ORB_LIVE", "false").lower() == "true"
+WIDTH = 4.0
+LAST_ENTRY = dtime(11, 0)
+PLAYBOOK = "ORB_D:BREAKOUT"
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIVE_STATE_PATH = os.getenv("TRADING_ORB_LIVE_STATE_PATH", os.path.join(_ROOT, "orb_live_state.json"))
+
+
+def max_debit() -> float:
+    try:
+        return float(os.getenv("TRADING_ORB_LIVE_MAX_DEBIT", "2.50"))
+    except ValueError:
+        return 2.50
+
+
+def backstop_pct() -> float:
+    try:
+        return float(os.getenv("TRADING_ORB_LIVE_BACKSTOP_PCT", "-60"))
+    except ValueError:
+        return -60.0
+
+
+def is_orb_position(playbook: "str | None") -> bool:
+    return (playbook or "").startswith("ORB_D")
+
+
+def _read(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def load_state(day: str) -> dict:
+    st = _read(LIVE_STATE_PATH)
+    return st if st.get("day") == day else {"day": day}
+
+
+def save_state(st: dict) -> None:
+    try:
+        with open(LIVE_STATE_PATH, "w", encoding="utf-8") as fh:
+            json.dump(st, fh)
+    except OSError:
+        logger.exception("Could not save the ORB live state; the stop level for the open position is at risk.")
+
+
+def candidate(now: datetime, enabled: "bool | None" = None, preview_state: "dict | None" = None,
+              live_state: "dict | None" = None) -> "dict | None":
+    """Today's tradable ORB signal, or None. Pure given its inputs (they default to the files on disk)."""
+    if not (ENABLED if enabled is None else enabled):
+        return None
+    if now.time() >= LAST_ENTRY:
+        return None
+    day = now.strftime("%Y-%m-%d")
+    live = live_state if live_state is not None else load_state(day)
+    if live.get("attempted"):
+        return None
+    if preview_state is None:
+        from . import orb_preview
+        preview_state = orb_preview._load_state(day)
+    sig, ctx = preview_state.get("signal"), preview_state.get("ctx")
+    if preview_state.get("day") != day or not sig or not ctx:
+        return None
+    if not (ctx.get("prior_range") is not None and ctx.get("atr10") and ctx["prior_range"] < ctx["atr10"]):
+        return None                                   # filter B: the prior day's range under its 10-day ATR
+    return {"call": bool(sig["call"]), "stop": float(sig["stop"]), "entry_spot": float(sig["entry_spot"]),
+            "bar": sig["bar"], "day": day}
+
+
+def structural_stop_hit(call: bool, spot: float, stop: float) -> bool:
+    return spot <= stop if call else spot >= stop

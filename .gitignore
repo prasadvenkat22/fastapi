@@ -51,3 +51,4 @@ positions.jsonl
 trades.jsonl
 orb_signals.jsonl
 orb_preview_state.json
+orb_live_state.json

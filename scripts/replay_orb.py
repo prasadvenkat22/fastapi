@@ -49,6 +49,12 @@ class Cfg:
     or_lo: float = 0.0       # trade the breakout only when OR width / daily ATR14 is within [or_lo, or_hi] (0 = off)
     or_hi: float = 0.0
     fade_above: float = 0.0  # when OR width / ATR14 exceeds this, trade the OPPOSITE side instead (paper test); between or_hi and this: skip
+    stag_min: int = 0        # exit at the bar close if still negative (option below entry) after this many minutes (0 = off)
+    confirm_close: bool = False  # stop only when a 5-minute bar CLOSES beyond the range midpoint (no wick stop)
+    width: float = 2.0       # spread width in dollars
+    cut: str = ""            # dynamic cut from entry: "vwap" / "ema9" / "sma20" = exit when a 5-minute close crosses it against us
+    macro_skip: bool = False # skip FOMC and scheduled-release days in the repo's macro calendar
+    rand_seed: int = 0       # >0: trade a RANDOM option side (seeded per day) at the same signal times (null for a search)
     be_r: float = 0.0        # move the stop to breakeven (entry underlying) at +be_r R (0 = off)
 
 
@@ -58,6 +64,7 @@ def load() -> tuple:
     d = d[(d.index.time >= dtime(9, 30)) & (d.index.time < dtime(16, 0))]
     d = d.rename(columns=str.title)[["Open", "High", "Low", "Close", "Volume"]]
     d["ema9"] = d["Close"].ewm(span=9, adjust=False).mean()
+    d["sma20"] = d["Close"].rolling(20).mean()
     d["vavg"] = d["Volume"].rolling(20).mean().shift(1)
     tp = (d["High"] + d["Low"] + d["Close"]) / 3
     pv = (tp * d["Volume"]).groupby(d.index.date).cumsum()
@@ -68,6 +75,11 @@ def load() -> tuple:
 
 
 def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
+    if cfg.macro_skip:
+        from trading_engine import macro_calendar as _M
+        _d = g.index[0].date()
+        if _M.is_event_day(_d) or _M.releases_on(_d):
+            return None
     n_rng = cfg.rng // 5
     if len(g) < 60:
         return None
@@ -117,9 +129,12 @@ def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
         return None
     j, up = sig
     call = (up != cfg.invert) != fade
+    if cfg.rand_seed:
+        import random
+        call = random.Random(f"{cfg.rand_seed}-{g.index[0].date()}").random() < 0.5
     e = j + 1
     spot0 = float(g["Open"].iloc[e])
-    k = R.strikes(spot0, call, R.Cfg(width=WIDTH))
+    k = R.strikes(spot0, call, R.Cfg(width=cfg.width))
     when0 = g.index[e].to_pydatetime().replace(tzinfo=None) + timedelta(seconds=10)
     def val(spot, when):
         return R.value(dayo, spot, when, k[0], k[1], call)
@@ -170,7 +185,11 @@ def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
         cur = lvl
         if be_on and lvl is not None:
             cur = max(lvl, spot0) if up else min(lvl, spot0)
-        if cur is not None:
+        if cfg.confirm_close:
+            mid_ = (orh + orl) / 2
+            if (c < mid_) if up else (c > mid_):
+                return finish(i, val(c, when + timedelta(seconds=299)), "CLOSE_STOP")
+        elif cur is not None:
             lvl_ = cur
             hit = (l <= lvl_) if up else (h >= lvl_)
             if hit:
@@ -190,6 +209,14 @@ def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
             return finish(i, val(s, when + timedelta(seconds=30)), "TARGET")
         if cfg.be_r and not be_on and fav >= cfg.be_r * risk:
             be_on = True
+        if cfg.cut:
+            ref = float(g[{"vwap": "vwap", "ema9": "ema9", "sma20": "sma20"}[cfg.cut]].iloc[i])
+            if not np.isnan(ref) and ((c < ref) if up else (c > ref)):
+                return finish(i, val(c, when + timedelta(seconds=299)), "CUT")
+        if cfg.stag_min:
+            held = (when + timedelta(minutes=5) - g.index[e].to_pydatetime().replace(tzinfo=None)).total_seconds() / 60
+            if held >= cfg.stag_min and val(c, when + timedelta(seconds=299)) < ev:
+                return finish(i, val(c, when + timedelta(seconds=299)), "STAG")
         # trail: a 5-minute close beyond the 9 EMA against us (after the half is out, or always for trail-only)
         trail_on = cfg.scale == "trail" or (cfg.scale == "half15" and legs[0][1] is not None)
         if trail_on and ((c < g["ema9"].iloc[i]) if up else (c > g["ema9"].iloc[i])):
@@ -290,5 +317,92 @@ def main():
           f"share in 0.20-0.55: {sum(0.20 <= x <= 0.55 for x in ratios) / len(ratios):.0%}, above 0.75: {sum(x > 0.75 for x in ratios) / len(ratios):.0%}")
 
 
+def main_widths():
+    global HALF
+    d, days, vix = load()
+    DAILY.update(daily_info(days))
+    print(f"{len(days)} sessions {days[0]}..{days[-1]}; spread width, baseline ORB and filters B/C, each also inverted")
+    for half in (0.01, 0.03):
+        HALF = half
+        print(f"--- half-spread cost per side ${half:.2f} (quotes measured ~$0.015) ---")
+        for w in (1.0, 2.0, 3.0, 4.0, 5.0):
+            for label, kw in (("baseline", {}), ("B prior<ATR10", {"regime": "prior_atr"}), ("C OR 0.2-0.55", {"or_lo": 0.20, "or_hi": 0.55})):
+                c = Cfg(width=w, **kw)
+                a = stats(run(d, days, vix, c), days)
+                i = stats(run(d, days, vix, Cfg(**{**c.__dict__, "invert": True})), days)
+                print(f"w{w:g} {label:14s} " + fmt(a) + f"   | inverse {i['day']:+6.2f}")
+    HALF = 0.01
+
+
+def main_tune():
+    import random
+    d, days, vix = load()
+    DAILY.update(daily_info(days))
+    n = len(days)
+    train, test = days[:40], days[40:]
+    print(f"{n} sessions; choose on the first {len(train)} ({train[0]}..{train[-1]}), judge on the last {len(test)} ({test[0]}..{test[-1]})")
+    grid = [Cfg(width=w, stop=st, cut=cu, **fl, macro_skip=ms) for w in (2.0, 3.0, 4.0) for st in ("opp", "mid")
+            for cu in ("", "vwap", "ema9", "sma20") for fl in ({}, {"regime": "prior_atr"}, {"or_lo": 0.20, "or_hi": 0.55})
+            for ms in (False, True)]
+    def split(c):
+        tr = run(d, days, vix, c)
+        a = [t for t in tr if t["day"] in set(train)]
+        b = [t for t in tr if t["day"] in set(test)]
+        return stats(a, train), stats(b, test)
+    res = [(c, *split(c)) for c in grid]
+    res.sort(key=lambda x: -x[1]["day"])
+    print(f"{len(grid)} configs (width x stop x dynamic cut x filter x macro gate); ADDQ breadth is not available locally")
+    print("top 6 by TRAIN $/day, with their TEST result:")
+    for c, a, b in res[:6]:
+        print(f"  w{c.width:g} {c.stop:3s} cut={c.cut or '-':5s} B/C={'B' if c.regime else ('C' if c.or_hi else '-')} macro={int(c.macro_skip)} "
+              f"train {a['day']:+7.2f} (worst {a['worst']:+6.0f})  TEST {b['day']:+7.2f} (worst {b['worst']:+6.0f}, n={b['n']})")
+    base = [(c, a, b) for c, a, b in res if c.width == 2.0 and c.stop == "opp" and not c.cut and not c.regime and not c.or_hi and not c.macro_skip][0]
+    print(f"  baseline width 2: train {base[1]['day']:+.2f}  TEST {base[2]['day']:+.2f}")
+    h1 = np.array([a["day"] for _, a, _ in res]); h2 = np.array([b["day"] for _, _, b in res])
+    print(f"rank correlation train vs test over all configs: {np.corrcoef(h1, h2)[0, 1]:+.2f}; mean test {h2.mean():+.2f}/day")
+    sel = res[0][2]["day"]
+    nulls = []
+    for sd in range(1, 9):
+        rr = []
+        for c in grid:
+            cc = Cfg(**{**c.__dict__, "rand_seed": sd})
+            rr.append((c, *split(cc)))
+        rr.sort(key=lambda x: -x[1]["day"])
+        nulls.append((rr[0][1]["day"], rr[0][2]["day"]))
+    print("NULL (random option side, same signals, same search), best-on-train -> its TEST $/day:")
+    print("  " + "  ".join(f"{a:+.1f}->{b:+.1f}" for a, b in nulls))
+    print(f"  real search: best train {res[0][1]['day']:+.2f} -> TEST {sel:+.2f};  null mean best-train {np.mean([a for a, _ in nulls]):+.2f}, mean TEST {np.mean([b for _, b in nulls]):+.2f}")
+
+
+def main_exits():
+    d, days, vix = load()
+    DAILY.update(daily_info(days))
+    print(f"{len(days)} sessions {days[0]}..{days[-1]}; exit variants, each also inverted")
+    sets = [("baseline (structural stop at the far side of the range, wick touch)", Cfg()),
+            ("T1 stagnation exit at 20 min", Cfg(stag_min=20)),
+            ("T2 stagnation exit at 25 min", Cfg(stag_min=25)),
+            ("K  5-minute CLOSE beyond the range midpoint (no wick stop)", Cfg(confirm_close=True)),
+            ("T1+K", Cfg(stag_min=20, confirm_close=True))]
+    for label, c in sets:
+        tr = run(d, days, vix, c)
+        inv = run(d, days, vix, Cfg(**{**c.__dict__, "invert": True}))
+        why = {}
+        for t in tr:
+            why.setdefault(t["why"], [0, 0.0])
+            why[t["why"]][0] += 1
+            why[t["why"]][1] += t["pnl"]
+        print(label)
+        print("   as pasted: " + fmt(stats(tr, days)))
+        print("   inverted : " + fmt(stats(inv, days)))
+        print("   exits    : " + "  ".join(f"{k} {v[0]} ({v[1]:+.0f})" for k, v in sorted(why.items())))
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "exits":
+        main_exits()
+    elif len(sys.argv) > 1 and sys.argv[1] == "tune":
+        main_tune()
+    elif len(sys.argv) > 1 and sys.argv[1] == "widths":
+        main_widths()
+    else:
+        main()

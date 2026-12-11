@@ -1,8 +1,9 @@
 """Forward scorecard for the ORB preview (orb_signals.jsonl). Rules are PRE-COMMITTED here, before any forward data.
 
-Four columns, kept separate: BASELINE (every signal), B (prior-day range < 10-day ATR), C (opening-range width
+Five columns, kept separate (D was pre-registered 2026-12-11 before any forward data, from a backtest search whose selection had
+no predictive value; it is scored exactly like B and C): BASELINE (every signal), B (prior-day range < 10-day ATR), C (opening-range width
 0.20-0.55 x ATR14), and B+C overlap (observational only; never a promotion candidate before PROMOTE_MIN_SESSIONS and
-never on this scorecard's verdict).
+never on this scorecard's verdict). D is filter B + width-4 spreads + the 9-EMA cut exit.
 
 Prices: every hypothetical trade is scored two ways from the real quotes the preview logged:
   ASSUMED  entry at mid + 0.01, exit at mid - 0.01 (the backtest's assumption)
@@ -55,30 +56,35 @@ def trades(rows: list) -> list:
             d["signal"] = r
         elif r["kind"] == "exit":
             d["exits"].append(r)
-    return [d for d in by.values() if d.get("signal") and d["exits"]]
+        elif r["kind"] == "exit_D":
+            d.setdefault("exits_D", []).append(r)
+    return [d for d in by.values() if d.get("signal") and (d["exits"] or d.get("exits_D"))]
 
 
-def pnl(t: dict, mode: str, inverse: bool) -> "float | None":
+def pnl(t: dict, mode: str, inverse: bool, variant: str = "base") -> "float | None":
     sig = t["signal"]
     call = sig["side"] == "CALL"
     leg_key = ("put" if call else "call") if inverse else ("call" if call else "put")
-    entry = _px(sig.get("books", {}).get(leg_key), True, mode)
+    bk, exits = ("books_w4", t.get("exits_D", [])) if variant == "D" else ("books", t["exits"])
+    if not exits:
+        return None
+    entry = _px(sig.get(bk, {}).get(leg_key), True, mode)
     if entry is None:
         return None
     total = 0.0
-    for e in t["exits"]:
-        out = _px(e.get("books", {}).get(leg_key), False, mode)
+    for e in exits:
+        out = _px(e.get(bk, {}).get(leg_key), False, mode)
         if out is None:
             return None
         total += (out - entry - 2 * FEES) * 100 * float(e.get("leg", 1.0))
     return total
 
 
-def column(name: str, ts: list, sessions: int) -> dict:
+def column(name: str, ts: list, sessions: int, variant: str = "base") -> dict:
     out = {"name": name, "sessions": sessions, "trades": len(ts)}
     for mode in ("assumed", "natural"):
         for inv in (False, True):
-            p = [x for x in (pnl(t, mode, inv) for t in ts) if x is not None]
+            p = [x for x in (pnl(t, mode, inv, variant) for t in ts) if x is not None]
             out[(mode, inv)] = dict(n=len(p), total=sum(p), per_day=sum(p) / sessions if sessions else 0.0,
                                     win=(100 * sum(1 for x in p if x > 0) / len(p)) if p else 0.0,
                                     worst=min(p) if p else 0.0)
@@ -107,6 +113,7 @@ def main(path: str) -> None:
     cols = [column("BASELINE", ts, sessions),
             column("B  prior range < 10D ATR", [t for t in ts if t["signal"].get("filter_B_prior_lt_atr10")], sessions),
             column("C  OR 0.20-0.55 x ATR14", [t for t in ts if t["signal"].get("filter_C_width")], sessions),
+            column("D  B + w4 + EMA9 cut", [t for t in ts if t["signal"].get("filter_B_prior_lt_atr10")], sessions, "D"),
             column("B+C overlap", [t for t in ts if t["signal"].get("filter_B_prior_lt_atr10") and t["signal"].get("filter_C_width")], sessions)]
     print(f"{sessions} forward sessions logged, {len(ts)} completed hypothetical trades\n")
     for c in cols:

@@ -42,3 +42,17 @@ def test_sessions_without_a_signal_count_and_verdicts_follow_the_precommitted_ru
     assert SC.verdict(colB, base).startswith("HOLD")            # not strictly above the baseline it equals
     assert SC.verdict(SC.column("B+C overlap", ts, sessions), base) == "observational only"
     assert SC.verdict(SC.column("B filter", ts, 12), SC.column("BASELINE", ts, 12)).startswith("too early")
+
+
+def test_candidate_d_is_scored_on_its_own_width_4_books_and_exits():
+    rows = day("d1", (0.88, 0.92), (1.18, 1.22))
+    sig = [r for r in rows if r["kind"] == "signal"][0]
+    sig["books_w4"] = {"call": book(1.80, 1.88), "put": book(1.0, 1.1)}
+    rows.append({"kind": "exit_D", "day": "d1", "reason": "EMA9_CUT", "leg": 1.0,
+                 "books": {}, "books_w4": {"call": book(1.50, 1.58), "put": book(1.2, 1.3)}})
+    t = SC.trades(rows)[0]
+    assert abs(SC.pnl(t, "natural", False, "D") - ((1.50 - 1.88 - 0.0046) * 100)) < 1e-6
+    assert SC.pnl(t, "natural", False, "base") != SC.pnl(t, "natural", False, "D")
+    col = SC.column("D  B + w4 + EMA9 cut", [t], 1, "D")
+    assert col[("natural", False)]["n"] == 1
+    assert SC.verdict(col, SC.column("BASELINE", [t], 1)).startswith("too early")

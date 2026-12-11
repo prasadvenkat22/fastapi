@@ -67,3 +67,18 @@ def test_daily_context_and_never_raises(tmp_path, monkeypatch):
     O.observe(datetime(2026, 12, 10, 10, 0, tzinfo=O.NY))     # swallowed
     monkeypatch.setattr(O, "ENABLED", False)
     O.observe()
+
+
+def test_candidate_d_cuts_on_an_ema9_close_while_the_baseline_keeps_holding():
+    # entry 652.4 (stop 649.5). A dip that closes under the 9-EMA but stays above the stop: D exits, baseline holds.
+    path = RANGE + [bar("09:45", 651, 652.5, 651, 652.4), bar("09:50", 652.4, 652.6, 650.7, 650.8)]
+    st, ev = O.step(path, CTX, {"day": "d"})
+    assert [e["reason"] for e in ev if e["kind"] == "exit_D"] == ["EMA9_CUT"] and st["d_closed"]
+    assert not [e for e in ev if e["kind"] == "exit"] and not st.get("closed")
+
+
+def test_candidate_d_and_baseline_both_stop_on_the_structural_level():
+    path = RANGE + [bar("09:45", 651, 652.5, 651, 652.4), bar("09:50", 652.4, 652.5, 649.4, 650)]
+    st, ev = O.step(path, CTX, {"day": "d"})
+    assert [e["reason"] for e in ev if e["kind"] == "exit_D"] == ["STOP"]
+    assert [e["reason"] for e in ev if e["kind"] == "exit"] == ["STOP"]

@@ -14,6 +14,11 @@ Exits: stop when the underlying trades through the other side of the range; half
 the rest on a 5-minute close beyond the 9-EMA; everything at 15:45. Filters are TAGGED on the signal, not applied, so the
 unfiltered baseline and both filtered variants can be scored from the same rows.
 
+CANDIDATE D (pre-registered 2026-12-11, before any forward data): the same signal on WIDTH_D = 4 spreads with filter B, exited
+by the structural stop, half at 1.5R, and a 5-minute close beyond the 9-EMA at ANY time (the "EMA9 cut"). It came out of a
+144-config backtest search whose selection had no predictive value (train/test rank correlation -0.03); it is recorded here
+so it can be scored forward and never fitted afterwards. Its exits are logged as kind "exit_D" with width-4 books.
+
 Nothing here touches a trade: every public function swallows its errors. Off with TRADING_ORB_PREVIEW=false.
 """
 from __future__ import annotations
@@ -32,6 +37,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.getenv("TRADING_ORB_PATH", os.path.join(_ROOT, "orb_signals.jsonl"))
 STATE_PATH = os.getenv("TRADING_ORB_STATE_PATH", os.path.join(_ROOT, "orb_preview_state.json"))
 WIDTH = 2.0
+WIDTH_D = 4.0
 RANGE_BARS = 3                    # 09:30, 09:35, 09:40 -> a 15-minute opening range
 ENTRY_END = dtime(10, 45)
 FORCE = dtime(15, 45)
@@ -113,12 +119,12 @@ def step(bars: list, ctx: "dict | None", state: dict) -> tuple:
             state["seen"] = j + 1
             continue
         state["seen"] = j + 1
-        if state.get("closed"):
-            continue
         up, risk = sig["call"], max(sig["risk"], 0.10)
         entry = sig["entry_spot"]
         why = None
-        if t.time() >= FORCE:
+        if state.get("closed"):
+            pass
+        elif t.time() >= FORCE:
             why = "FORCE"
         elif (b["low"] <= sig["stop"]) if up else (b["high"] >= sig["stop"]):
             why = "STOP"
@@ -133,21 +139,40 @@ def step(bars: list, ctx: "dict | None", state: dict) -> tuple:
             state["closed"] = True
             events.append({"kind": "exit", "reason": why, "bar_close": b["close"], "bar_low": b["low"],
                            "bar_high": b["high"], "leg": 0.5 if state.get("half_done") else 1.0})
+        # candidate D: same entry, but a close beyond the 9-EMA against us exits at any time
+        if state.get("d_closed"):
+            continue
+        dwhy = None
+        if t.time() >= FORCE:
+            dwhy = "FORCE"
+        elif (b["low"] <= sig["stop"]) if up else (b["high"] >= sig["stop"]):
+            dwhy = "STOP"
+        else:
+            fav = (b["high"] - entry) if up else (entry - b["low"])
+            if not state.get("d_half") and fav >= HALF_R * risk:
+                state["d_half"] = True
+                events.append({"kind": "exit_D", "reason": "HALF_1.5R", "bar_close": b["close"], "leg": 0.5})
+            if (b["close"] < e9[j]) if up else (b["close"] > e9[j]):
+                dwhy = "EMA9_CUT"
+        if dwhy:
+            state["d_closed"] = True
+            events.append({"kind": "exit_D", "reason": dwhy, "bar_close": b["close"], "bar_low": b["low"],
+                           "bar_high": b["high"], "leg": 0.5 if state.get("d_half") else 1.0})
     return state, events
 
 
-def _strikes(spot: float) -> dict:
+def _strikes(spot: float, width: float = WIDTH) -> dict:
     atm = float(round(spot))
-    return {"call": (atm, atm + WIDTH), "put": (atm, atm - WIDTH)}
+    return {"call": (atm, atm + width), "put": (atm, atm - width)}
 
 
-def _spread_books(spot: float) -> dict:
+def _spread_books(spot: float, width: float = WIDTH) -> dict:
     """Real bid/ask/mid of the call and put vertical at the strikes around `spot`. {} on any failure."""
     from . import tradier_orders
     from .data_feed import today_expiry
     out, syms, plan = {}, [], {}
     expiry = today_expiry()
-    for cp, (lk, sk) in _strikes(spot).items():
+    for cp, (lk, sk) in _strikes(spot, width).items():
         ls, ss = (tradier_orders.occ_symbol("QQQ", expiry, cp, lk), tradier_orders.occ_symbol("QQQ", expiry, cp, sk))
         plan[cp] = (lk, sk, ls, ss)
         syms += [ls, ss]
@@ -240,10 +265,11 @@ def observe(now: "datetime | None" = None) -> None:
         for ev in events:
             spot = ev.get("bar_close") or (bars[-1]["close"] if bars else None)
             row = {"t": datetime.now(NY).isoformat(timespec="seconds"), "day": day, **ev}
-            try:
-                row["books"] = _spread_books(spot) if spot else {}
-            except Exception:
-                row["books"] = {}
+            for key, w in (("books", WIDTH), ("books_w4", WIDTH_D)):
+                try:
+                    row[key] = _spread_books(spot, w) if spot else {}
+                except Exception:
+                    row[key] = {}
             _append(row)
         with open(STATE_PATH, "w", encoding="utf-8") as fh:
             json.dump(state, fh)

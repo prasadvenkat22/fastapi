@@ -143,6 +143,13 @@ async def _run() -> int:
         logger.info("skipped — %s (%s ET)", why, now.strftime("%a %H:%M"))
         return 0
 
+    # ORB preview: logs what an opening-range-breakout trade would have done; never places an order.
+    try:
+        from trading_engine import orb_preview
+        orb_preview.observe(now)
+    except Exception:
+        logger.debug("ORB preview skipped.", exc_info=True)
+
     db = SessionLocal()
     try:
         state = await execute_and_persist_cycle(db)

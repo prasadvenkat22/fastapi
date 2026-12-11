@@ -79,6 +79,16 @@ def profit_lock(peak_pct: float, ret_pct: float,
     return peak_pct >= arm_pct and ret_pct <= floor_pct
 
 
+def ema9_cut(is_call: bool, last_close: float, ema9: float, ret_pct: float, min_pct: float) -> bool:
+    """True when the latest CLOSED 1-minute bar closed beyond the 9-EMA against the trade AND the trade is at
+    or above `min_pct` return. With min_pct = 0 this is a profit-protecting exit (leave a flat or winning
+    trade when the short-term trend turns against it); a negative min_pct also cuts losers, which the
+    replay found worse (-5 to -24 $/day against +10 at 0). Off unless TRADING_ENGINE_EMA9_CUT is true."""
+    if ret_pct < min_pct:
+        return False
+    return last_close < ema9 if is_call else last_close > ema9
+
+
 def opt_float(name: str, default: Optional[float] = None) -> Optional[float]:
     """An env setting where blank means off; unset means `default`."""
     env = os.getenv(name)

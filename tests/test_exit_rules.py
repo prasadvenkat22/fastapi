@@ -137,3 +137,46 @@ def test_rows_are_on_the_cards():
     assert so.validate("TRADING_ENGINE_PROFIT_LOCK_PCT", "") == ""
     assert so.validate("TRADING_ORPHAN_PROFIT_LOCK_PCT", "15") == "15"
     assert so.validate("TRADING_STOP_CONFIRM_TOTAL", "on") == "true"
+
+
+# --- EMA9 cut exit (off by default) ------------------------------------------
+
+def test_ema9_cut_rule_is_a_pure_function_of_side_close_and_return():
+    assert XR.ema9_cut(True, 650.0, 650.5, 3.0, 0.0)            # call: close under the EMA9, in profit
+    assert not XR.ema9_cut(True, 651.0, 650.5, 3.0, 0.0)        # call: close above the EMA9
+    assert XR.ema9_cut(False, 651.0, 650.5, 3.0, 0.0)           # put: close over the EMA9
+    assert not XR.ema9_cut(True, 650.0, 650.5, -3.0, 0.0)       # a loser is not cut at the default minimum
+    assert XR.ema9_cut(True, 650.0, 650.5, -3.0, -10.0)         # unless the minimum is set negative
+
+
+def _run_ema9(monkeypatch, on, last_close, ema9, value=0.45, min_pct=None):
+    monkeypatch.setattr(nodes, "is_past_force_close", lambda *a, **k: False)
+    monkeypatch.setattr(nodes, "_is_within_opening_warmup", lambda: True)
+    monkeypatch.setattr(nodes, "_stop_confirmed", lambda *a: False)
+    monkeypatch.setattr(nodes, "EMA9_CUT_ON", on)
+    monkeypatch.setattr(nodes, "_band_touch", lambda: {"spot": 652.0, "mid": 650.0, "ema9": ema9, "last_close": last_close})
+    monkeypatch.setattr(PB, "ENGINE_TAKE_PROFIT_PCT", 40.0)
+    monkeypatch.setenv("TRADING_ENGINE_PROFIT_LOCK_PCT", "")
+    if min_pct is not None:
+        monkeypatch.setenv("TRADING_ENGINE_EMA9_CUT_MIN_PCT", str(min_pct))
+    return nodes.execution_risk_agent({}, MockBrokerClient(position=_pos(value, 5.0)))
+
+
+def test_ema9_cut_is_off_by_default_and_fires_only_when_switched_on(monkeypatch):
+    assert nodes.EMA9_CUT_ON is False                                       # the shipped default
+    assert not _run_ema9(monkeypatch, False, 651.0, 650.5).get("exit_reason")
+    assert _run_ema9(monkeypatch, True, 651.0, 650.5).get("exit_reason") == "EMA9_CUT"     # put, close above the EMA9
+    assert not _run_ema9(monkeypatch, True, 650.0, 650.5).get("exit_reason")               # close still below it
+
+
+def test_ema9_cut_leaves_a_losing_put_alone_unless_the_minimum_is_negative(monkeypatch):
+    assert not _run_ema9(monkeypatch, True, 651.0, 650.5, value=0.36).get("exit_reason")   # -12%, minimum 0
+    assert _run_ema9(monkeypatch, True, 651.0, 650.5, value=0.36, min_pct=-20).get("exit_reason") == "EMA9_CUT"
+
+
+def test_ema9_cut_settings_rows_exist_and_default_off():
+    from trading_engine import settings_overrides as so
+    assert so.BY_KEY["TRADING_ENGINE_EMA9_CUT"].default == "false"
+    assert so.BY_KEY["TRADING_ENGINE_EMA9_CUT_MIN_PCT"].default == "0"
+    from trading_engine import service
+    assert "EMA9_CUT" in service.MID_EXIT_REASONS

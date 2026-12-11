@@ -105,7 +105,7 @@ def _broker_holds(underlying: str, long_strike, short_strike) -> bool:
 # Exit reasons that may be WORKED from the mid (section 253). STOP_LOSS joins
 # them when TRADING_MID_STOPS is on (section 260, the operator's call). The
 # force close, risk-off, breakeven and strike approach sell at the natural.
-MID_EXIT_REASONS = {"TAKE_PROFIT", "RATCHET", "STALL", "TRAIL_STOP", "HANDOFF"}
+MID_EXIT_REASONS = {"TAKE_PROFIT", "RATCHET", "STALL", "TRAIL_STOP", "HANDOFF", "EMA9_CUT"}
 
 
 def _package_quote(position_like, opening: bool) -> "tuple[float, float] | None":

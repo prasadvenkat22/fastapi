@@ -47,6 +47,7 @@ KILL_SWITCH_PATH = "KILL_SWITCH.txt"
 
 # Debit-spread strategy config — see execution_risk_agent below.
 POSITION_BUDGET = float(os.getenv("TRADING_POSITION_BUDGET", "230"))
+EMA9_CUT_ON = os.getenv("TRADING_ENGINE_EMA9_CUT", "false").lower() == "true"   # off by default; replay-only evidence
 MIN_ONE_CONTRACT = os.getenv("TRADING_MIN_ONE_CONTRACT", "false").lower() == "true"   # section 249
 
 
@@ -414,6 +415,8 @@ def _band_touch() -> "dict | None":
         if BAND_TOUCH_CALL_TREND_MINUTES > 0 and len(close) > BAND_TOUCH_CALL_TREND_MINUTES:
             px_up_ago = float(close.iloc[-1 - BAND_TOUCH_CALL_TREND_MINUTES])
         return {"day_open": day_open, "px_up_ago": px_up_ago, "spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch, "px_ago": px_ago,
+                "ema9": float(close.ewm(span=9, adjust=False).mean().iloc[-1]) if len(close) >= 10 else None,
+                "last_close": float(close.iloc[-1]),
                 "ema_signal": ema_signal, "range_pos": range_pos, "day_range": day_range, "slope": slope, "macd_hist": hist, "macd_hist_prev": hist_prev}
     except Exception:
         logger.exception("Band touch: could not read the 1-minute band.")
@@ -1425,6 +1428,14 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                         band["spot"], band["mid"], position.strategy, return_pct)
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "TAKE_PROFIT"
+        elif (EMA9_CUT_ON and touch_pos and band and band.get("ema9") is not None
+              and not is_credit(position.strategy)
+              and XR.ema9_cut(position.strategy == BULL_CALL_SPREAD, band["last_close"], band["ema9"],
+                              return_pct, XR.opt_float("TRADING_ENGINE_EMA9_CUT_MIN_PCT", 0.0) or 0.0)):
+            logger.info("EMA9 cut: the 1-minute close %.2f is beyond the 9-EMA %.2f against %s at %+.1f%% — booking.",
+                        band["last_close"], band["ema9"], position.strategy, return_pct)
+            broker.sell_all(position.underlying)
+            action, exit_reason = "SELL_ALL", "EMA9_CUT"
         elif (not is_credit(position.strategy)
               and XR.profit_lock(peak, return_pct, lock_arm, lock_floor)):
             logger.info("Engine profit lock: %s peaked %+.1f%% (lock arms at %+.0f%%) and is back "

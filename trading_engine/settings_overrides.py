@@ -335,6 +335,13 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ENGINE_PROFIT_LOCK_ARM_PCT", "Profit lock: arms at", G_ENGINE, "float", "30",
             "The return the spread must reach before the profit lock watches it. Blank = the "
             "take profit (no take profit set = the lock stays off).", "%", 0, 500, allow_blank=True),
+    Setting("TRADING_ENGINE_EMA9_CUT", "EMA9 cut exit", G_ENGINE, "bool", "false",
+            "Leave the spread when a closed 1-minute bar closes beyond the 9-EMA against it (below for a call, above "
+            "for a put) and the return is at or above the minimum below. Off by default: replay only (17 sessions, "
+            "formula-priced), +10 $/day at a 0% minimum, worse when it also cuts losers."),
+    Setting("TRADING_ENGINE_EMA9_CUT_MIN_PCT", "EMA9 cut: minimum return", G_ENGINE, "float", "0",
+            "The EMA9 cut only fires at or above this return. 0 = protect flat or winning trades; a negative value "
+            "also cuts losers (the replay found that worse).", "%", -100, 100),
     Setting("TRADING_MID_ORDERS", "Work orders from the mid", G_ENGINE, "bool", "true",
             "Entries (QQQ engine and the stock books) rest at the spread's mid and are skipped if "
             "they do not fill. QQQ exits (take profit, 20-SMA target, and stops when 'stops at the "
@@ -690,6 +697,8 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_BAND_TOUCH_MIN_PROFIT_PCT": ("qqq", 71, "20-SMA exit: minimum profit"),
     "TRADING_ENGINE_PROFIT_LOCK_ARM_PCT": ("qqq", 72, "Profit lock: arms at"),
     "TRADING_ENGINE_PROFIT_LOCK_PCT": ("qqq", 73, "Profit lock: sell if back to"),
+    "TRADING_ENGINE_EMA9_CUT": ("qqq", 87, "EMA9 cut exit"),
+    "TRADING_ENGINE_EMA9_CUT_MIN_PCT": ("qqq", 88, "EMA9 cut: minimum return"),
     "TRADING_ORPHAN_PROFIT_LOCK_ARM_PCT": ("s0", 72, "Profit lock: arms at"),
     "TRADING_ORPHAN_PROFIT_LOCK_PCT": ("s0", 73, "Profit lock: sell if back to"),
     "TRADING_STOP_CONFIRM_TOTAL": ("global", 50, "Stop confirmation counts total minutes"),

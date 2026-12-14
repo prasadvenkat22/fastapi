@@ -119,6 +119,9 @@ def test_weekly_type_is_fixed_at_purchase():
 
 
 def test_type_settings_fall_back_until_set(monkeypatch):
+    from datetime import date
+    real = orphans.weekly_type                                 # the fixture expires 2026-10-02: freeze "today" so the test does not rot
+    monkeypatch.setattr(orphans, "weekly_type", lambda st, today=None: real(st, today=today or date(2026, 9, 29)))
     st = dict(WEEKLY, opened="2026-09-24T14:00:00Z")          # 8 days -> w7
     monkeypatch.delenv("TRADING_W7_STOP_PCT", raising=False)
     assert orphans.type_setting(st, "STOP_PCT", -20.0) == -20.0

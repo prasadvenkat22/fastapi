@@ -41,6 +41,11 @@ def score(rows: list) -> dict:
             "wins": sum(1 for d in done if d["chosen"] > 0)}
 
 
+def alt_rows(rows: list, name: str) -> list:
+    """The alt_exit rows of one alternative exit (A18 stop-only to 15:45, A17 scale + EMA9 trail) shaped like exit rows."""
+    return [{**r, "kind": "exit"} for r in rows if r.get("kind") == "alt_exit" and r.get("alt") == name]
+
+
 def split_inside(rows: list) -> dict:
     """INFORMATION ONLY (the verdict ignores it): chosen and inverse $/trade on signals tagged inside_day True vs False."""
     out = {True: {"chosen": [], "other": []}, False: {"chosen": [], "other": []}}
@@ -69,7 +74,13 @@ def main() -> None:
     print(f"per session: chosen {s['chosen_per_session']:+.2f}  other (inverse) {s['other_per_session']:+.2f}  "
           f"control {s['control_per_session']:+.2f}")
     print(verdict(s))
-    for k, v in split_inside(load(path)).items():
+    rows = load(path)
+    sess = [r for r in rows if r.get("kind") == "session"]
+    for nm, label in (("A18", "stop-only to 15:45"), ("A17", "scale half + EMA9 trail")):
+        a = score(sess + alt_rows(rows, nm))
+        print(f"  alt exit {nm} ({label}): signals {a['signals']}  per session chosen {a['chosen_per_session']:+.2f}  "
+              f"inverse {a['other_per_session']:+.2f}  control {a['control_per_session']:+.2f}  (information; the verdict above is the -35/+40 exit)")
+    for k, v in split_inside(rows).items():
         if v["n"]:
             print(f"  {k:10s} n={v['n']:3d}  chosen {v['chosen']:+.2f}/trade  inverse {v['inverse']:+.2f}/trade  (tag only, not in the verdict)")
 

@@ -16,6 +16,11 @@ TAG (2026-12-13): each signal also carries inside_day (prior range < 0.6 x ATR10
 applied: a 60-session replay found the same breakout stronger on compressed days (16 trades, t +1.0, not significant), so the
 forward rows can score it with and without. The rule is not refitted.
 
+ALT EXITS (2026-12-13): beside the -35%/+40% exit, two hypothetical exits that tested best in scripts/model_compare.py are
+tracked from the same marks: A18 = stop only (0.20 ATR on the underlying), hold to 15:45; A17 = sell half at +0.30 ATR, stop to
+breakeven, rest out on a 5-minute close through the 9-EMA. Logged as kind "alt_exit"; the scorecard prints them as information
+and the verdict still uses the -35/+40 exit. Mark rows now carry the underlying "spot".
+
 Rows (pdhl_signals.jsonl): "session" (one a day, so no-signal days count), "signal", "mark" (per bar, both sides), "exit"
 (per side, with the hypothetical $ per share). Every public function swallows its errors. Off with TRADING_PDHL_PREVIEW=false.
 """
@@ -84,6 +89,53 @@ def compression(rows: list) -> dict:
     atr = sum(trs) / 10.0
     rng = float(rows[-1]["high"]) - float(rows[-1]["low"])
     return {"range": round(rng, 4), "atr10": round(atr, 4), "inside_day": bool(atr > 0 and rng < INSIDE_RATIO * atr)}
+
+
+ALT_STOP_ATR, ALT_SCALE_ATR = 0.20, 0.30     # pre-registered 2026-12-13 from scripts/model_compare.py (variants 17 and 18)
+
+
+def ema(values: list, span: int = 9) -> "float | None":
+    """Pure. Exponential average (adjust=False) of a list of closes, or None when empty."""
+    if not values:
+        return None
+    k, e = 2.0 / (span + 1), float(values[0])
+    for v in values[1:]:
+        e = k * float(v) + (1 - k) * e
+    return e
+
+
+def alt_open(name: str, direction: int, spot: float, entry: float, atr10: "float | None") -> "dict | None":
+    """Pure. A hypothetical alternative exit tracked beside the real-quote -35%/+40% one. name A18 = stop only, hold to 15:45;
+    A17 = sell half at +0.30 ATR, stop to breakeven, rest exits on a 5-minute close through the 9-EMA. Stop = 0.20 ATR on the
+    UNDERLYING from the entry spot. None when there is no ATR or no entry price."""
+    if not atr10 or not entry:
+        return None
+    return {"name": name, "d": direction, "s0": spot, "R": ALT_STOP_ATR * atr10, "scale": ALT_SCALE_ATR * atr10, "entry": entry,
+            "left": 1.0, "banked": 0.0, "stop": -ALT_STOP_ATR * atr10, "open": True}
+
+
+def alt_step(leg: dict, spot: float, ema9: "float | None", bid: "float | None", t: dtime) -> "dict | None":
+    """Pure. Advance one alternative-exit leg on a completed 5-minute bar. Returns {"reason","per_share"} when it closes.
+    Needs a real bid; no quote, no decision. Checked at bar closes, like the replay."""
+    if not leg.get("open") or bid is None:
+        return None
+    m = leg["d"] * (spot - leg["s0"])
+    if leg["name"] == "A17" and m >= leg["scale"]:
+        if leg["left"] == 1.0:
+            leg["banked"] += 0.5 * (bid - leg["entry"])
+            leg["left"] = 0.5
+        leg["stop"] = max(leg["stop"], 0.0)
+    reason = None
+    if m <= leg["stop"]:
+        reason = "STOP"
+    elif t >= FORCE:
+        reason = "FORCE"
+    elif leg["name"] == "A17" and leg["left"] < 1.0 and ema9 is not None and leg["d"] * (spot - ema9) < 0:
+        reason = "TRAIL"
+    if not reason:
+        return None
+    leg["open"] = False
+    return {"reason": reason, "per_share": round(leg["banked"] + leg["left"] * (bid - leg["entry"]), 4)}
 
 
 def _strikes(spot: float) -> dict:
@@ -161,6 +213,13 @@ def observe(now: "datetime | None" = None) -> None:
                 book = _book(strikes, cp)
                 legs[cp] = {"long": strikes[0], "short": strikes[1], "entry": book.get("ask"), "open": book.get("ask") is not None}
             state["legs"], state["sig_call"], state["inside_day"] = legs, sig["call"], sig.get("inside_day")
+            state["alts"] = []
+            for cp, leg in legs.items():
+                for nm in ("A18", "A17"):
+                    a = alt_open(nm, 1 if cp == "call" else -1, sig["spot"], leg.get("entry"), sig.get("atr10"))
+                    if a:
+                        a["cp"] = cp
+                        state["alts"].append(a)
             _append({"t": stamp, "day": day, "kind": "signal", "side": "CALL" if sig["call"] else "PUT", **sig,
                      "books": {cp: {**{k: v for k, v in leg.items() if k != "open"}} for cp, leg in legs.items()}})
         for cp, leg in (state.get("legs") or {}).items():
@@ -169,13 +228,28 @@ def observe(now: "datetime | None" = None) -> None:
             book = _book((leg["long"], leg["short"]), cp)
             if (leg["entry"] and book.get("bid") is not None):
                 _append({"t": stamp, "day": day, "kind": "mark", "side": cp.upper(), "bid": book["bid"], "mid": book["mid"],
-                         "ask": book.get("ask"), "entry": leg["entry"]})
+                         "ask": book.get("ask"), "entry": leg["entry"],
+                         "spot": float(bars[-1]["close"]) if bars else None})
             res = exit_check(float(leg["entry"] or 0), book.get("bid"), book.get("mid"), now.time())
             if res:
                 leg["open"] = False
                 _append({"t": stamp, "day": day, "kind": "exit", "side": cp.upper(), "reason": res[0], "exit": res[1],
                          "entry": leg["entry"], "per_share": round(res[1] - leg["entry"], 4),
                          "chosen": (cp == "call") == bool(state.get("sig_call")), "inside_day": state.get("inside_day")})
+        if bars:
+            closes = [float(b["close"]) for b in bars]
+            e9, books = ema(closes, 9), {}
+            for a in state.get("alts") or []:
+                if not a.get("open"):
+                    continue
+                if a["cp"] not in books:
+                    leg = state["legs"][a["cp"]]
+                    books[a["cp"]] = _book((leg["long"], leg["short"]), a["cp"])
+                res = alt_step(a, closes[-1], e9, books[a["cp"]].get("bid"), now.time())
+                if res:
+                    _append({"t": stamp, "day": day, "kind": "alt_exit", "alt": a["name"], "side": a["cp"].upper(), "reason": res["reason"],
+                             "entry": a["entry"], "per_share": res["per_share"], "chosen": (a["cp"] == "call") == bool(state.get("sig_call")),
+                             "inside_day": state.get("inside_day")})
         with open(STATE_PATH, "w", encoding="utf-8") as fh:
             json.dump(state, fh)
     except Exception:

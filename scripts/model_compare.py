@@ -62,6 +62,24 @@ def add_indicators(d: pd.DataFrame) -> pd.DataFrame:
     return d
 
 
+def _streak(c: list) -> int:
+    """+3 if the last three daily closes each rose, -3 if each fell, else 0 (needs four closes)."""
+    if len(c) < 4:
+        return 0
+    d = [c[i + 1] - c[i] for i in range(3)]
+    return 3 if all(x > 0 for x in d) else -3 if all(x < 0 for x in d) else 0
+
+
+PM: dict = {}
+
+
+def load_premarket() -> dict:
+    import yfinance as yf
+    x = yf.Ticker("QQQ").history(period="60d", interval="5m", prepost=True)
+    x = x[(x.index.time >= dtime(4, 0)) & (x.index.time < dtime(9, 30))]
+    return {dy: (g.High.max(), g.Low.min()) for dy, g in x.groupby(x.index.date)}
+
+
 def daily_table(d: pd.DataFrame, days) -> dict:
     rows = {}
     for dy in days:
@@ -75,7 +93,12 @@ def daily_table(d: pd.DataFrame, days) -> dict:
         # info known BEFORE day dy: ATR over the 10 days up to the prior day, and the prior day's range
         if k >= 11:
             out[dy] = dict(atr=float(np.mean(trs[k - 11:k - 1])), prange=rows[days[k - 1]]["high"] - rows[days[k - 1]]["low"],
-                           phigh=rows[days[k - 1]]["high"], plow=rows[days[k - 1]]["low"])
+                           phigh=rows[days[k - 1]]["high"], plow=rows[days[k - 1]]["low"],
+                           h5=max(rows[x]["high"] for x in days[k - 5:k]), l5=min(rows[x]["low"] for x in days[k - 5:k]),
+                           h10=max(rows[x]["high"] for x in days[k - 10:k]), l10=min(rows[x]["low"] for x in days[k - 10:k]),
+                           streak=_streak([rows[x]["close"] for x in days[k - 4:k]]),
+                           cloc=(rows[days[k - 1]]["close"] - rows[days[k - 1]]["low"])
+                           / max(rows[days[k - 1]]["high"] - rows[days[k - 1]]["low"], 1e-9))
     return out
 
 
@@ -282,6 +305,80 @@ ROUND2 = {"4 inside-day PD break": m_inside_day, "5 failed PD break (fade)": m_f
           "8 VWAP reclaim after 1h": m_vwap_reclaim, "0 coin-flip null": m_null}
 
 
+# ---- round 3 (pre-declared 2026-12-13, one exit each, no tuning). Same _std exit unless the name says otherwise ----------
+def _break(g, info, hi, lo, start=dtime(9, 45), end=dtime(14, 0), kw=None):
+    for i in range(1, len(g)):
+        t = g.index[i].time()
+        if t < start:
+            continue
+        if t > end:
+            break
+        c = g.Close.iloc[i]
+        if c > hi or c < lo:
+            return [(i, 1 if c > hi else -1, kw or _std(info["atr"]))]
+    return []
+
+
+def m_break5(g, info):
+    return _break(g, info, info["h5"], info["l5"])
+
+
+def m_break10(g, info):
+    return _break(g, info, info["h10"], info["l10"])
+
+
+def m_premarket(g, info):
+    pm = PM.get(g.index[0].date())
+    return _break(g, info, pm[0], pm[1]) if pm else []
+
+
+def m_squeeze(g, info):
+    """Last 12 bars (1h) span < 0.15 ATR, then the first close beyond that span, 10:30-14:30, followed. Once a day."""
+    for i in range(12, len(g)):
+        t = g.index[i].time()
+        if t < dtime(10, 30):
+            continue
+        if t > dtime(14, 30):
+            break
+        hi, lo = g.High.iloc[i - 12:i].max(), g.Low.iloc[i - 12:i].min()
+        if hi - lo < 0.15 * info["atr"] and (g.Close.iloc[i] > hi or g.Close.iloc[i] < lo):
+            return [(i, 1 if g.Close.iloc[i] > hi else -1, _std(info["atr"]))]
+    return []
+
+
+def m_streak(g, info):
+    """Three straight daily closes down -> call at 10:00; three up -> put (mean reversion). Inverse column = follow."""
+    return [(6, 1 if info["streak"] < 0 else -1, _std(info["atr"]))] if info["streak"] else []
+
+
+def m_closeloc(g, info):
+    """Prior close in the top fifth of its range -> call at 10:00; bottom fifth -> put (follow)."""
+    if info["cloc"] >= 0.8:
+        return [(6, 1, _std(info["atr"]))]
+    if info["cloc"] <= 0.2:
+        return [(6, -1, _std(info["atr"]))]
+    return []
+
+
+def m_pdhl_std(g, info):
+    return _break(g, info, info["phigh"], info["plow"])
+
+
+def m_pdhl_trail(g, info):
+    kw = dict(R=0.20 * info["atr"], scale=(0.30 * info["atr"], 0.5), be=0.30 * info["atr"],
+              trail=lambda gg, j, dd: dd * (gg.Close.iloc[j] - gg["ema9"].iloc[j]) < 0)
+    return _break(g, info, info["phigh"], info["plow"], kw=kw)
+
+
+def m_pdhl_hold(g, info):
+    return _break(g, info, info["phigh"], info["plow"], kw=dict(R=0.20 * info["atr"]))
+
+
+ROUND3 = {"9a 5-day high/low break": m_break5, "9b 10-day high/low break": m_break10, "10 pre-market range break": m_premarket,
+          "11 1h squeeze break": m_squeeze, "12 3-day streak reversion": m_streak, "13 prior close location": m_closeloc,
+          "16 PDHL std exit": m_pdhl_std, "17 PDHL scale+EMA9 trail": m_pdhl_trail, "18 PDHL stop-only to close": m_pdhl_hold}
+
+
 def run_model(d, days, vix, fn, daily):
     ev = []
     for dy in days:
@@ -316,6 +413,8 @@ def main():
     perday = {}
     allm = dict(MODELS)
     allm.update(ROUND2)
+    allm.update(ROUND3)
+    PM.update(load_premarket())
     for name, fn in allm.items():
         ev = run_model(d, live, vix, fn, daily)
         s = S.score(ev, live)
@@ -329,7 +428,7 @@ def main():
             ser[dy] += m
         perday[name] = ser
     if len(perday) > 1:
-        print("\n(6 round-2 rows were pre-declared with one exit each; the round-1 3b/3c were post-hoc. With ~11 tests, expect ~0.5 chance |t|>2.)")
+        print("\n(rounds 2 and 3 were pre-declared with one exit each; 3b/3c were post-hoc. About 20 tests: a single |t| needs ~3.0 to mean anything after correction.)")
         print("daily P&L correlation:")
         print(pd.DataFrame(perday).corr().round(2).to_string())
 

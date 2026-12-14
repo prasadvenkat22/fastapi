@@ -75,3 +75,31 @@ def test_scorecard_split_is_information_only():
     sp = SC.split_inside(rows)
     assert sp["inside"]["n"] == 1 and sp["other days"]["n"] == 1
     assert sp["inside"]["chosen"] > 39 and sp["other days"]["chosen"] < -30
+
+
+def test_alt_exits_a18_and_a17():
+    a = P.alt_open("A18", 1, 650.0, 1.50, 8.0)                       # stop = 0.20 x 8 = 1.60 points under the entry spot
+    assert P.alt_open("A18", 1, 650.0, 1.50, None) is None and P.alt_open("A18", 1, 650.0, None, 8.0) is None
+    assert P.alt_step(a, 651.0, 650.5, 1.9, dtime(11, 0)) is None     # in profit, nothing to do: stop-only holds
+    assert P.alt_step(a, 650.0, 650.5, None, dtime(11, 0)) is None    # no quote, no decision
+    r = P.alt_step(a, 648.3, 650.5, 0.70, dtime(11, 5))
+    assert r == {"reason": "STOP", "per_share": -0.8} and a["open"] is False
+    b = P.alt_open("A18", -1, 650.0, 1.50, 8.0)                       # a put leg: the stop is ABOVE the entry
+    assert P.alt_step(b, 649.0, 650.5, 1.8, dtime(15, 0)) is None
+    assert P.alt_step(b, 649.0, 650.5, 1.8, dtime(15, 45))["reason"] == "FORCE"
+    c = P.alt_open("A17", 1, 650.0, 1.50, 8.0)                        # scale at +2.4 points
+    assert P.alt_step(c, 652.5, 651.0, 2.10, dtime(10, 30)) is None   # half sold at 2.10, stop to breakeven
+    assert c["left"] == 0.5 and abs(c["banked"] - 0.30) < 1e-9 and c["stop"] == 0.0
+    r = P.alt_step(c, 651.5, 652.0, 1.90, dtime(10, 40))              # closes under the 9-EMA: rest exits on the trail
+    assert r["reason"] == "TRAIL" and abs(r["per_share"] - (0.30 + 0.5 * 0.40)) < 1e-9
+    assert abs(P.ema([1, 1, 1, 1]) - 1.0) < 1e-9 and P.ema([]) is None
+
+
+def test_scorecard_scores_alt_exits_separately():
+    rows = [{"kind": "session", "day": f"d{i}"} for i in range(30)]
+    rows += [{"kind": "alt_exit", "alt": "A18", "day": "d0", "entry": 1.0, "per_share": 0.5, "chosen": True},
+             {"kind": "alt_exit", "alt": "A18", "day": "d0", "entry": 1.0, "per_share": -0.3, "chosen": False},
+             {"kind": "alt_exit", "alt": "A17", "day": "d0", "entry": 1.0, "per_share": 0.2, "chosen": True}]
+    a18 = SC.score([r for r in rows if r["kind"] == "session"] + SC.alt_rows(rows, "A18"))
+    assert a18["signals"] == 1 and a18["chosen_per_session"] > 1.5
+    assert SC.score([r for r in rows if r["kind"] == "session"] + SC.alt_rows(rows, "A17"))["signals"] == 0   # only one side closed

@@ -20,7 +20,7 @@ def _card(book):
 
 def test_every_book_has_the_same_core_rows_in_the_same_order():
     for book in ("qqq", "s0", "w3", "w7"):
-        core = [s.label for s in _card(book) if s.order % 10 == 0]
+        core = [s.label for s in _card(book) if s.order % 10 == 0 and s.order <= 70]      # shared core = 10..70 in tens; sub-rows and rows above 70 are per book
         assert core == CORE, book
 
 

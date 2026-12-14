@@ -81,7 +81,6 @@ def _guards(monkeypatch, tmp_path, ask=1.20, qty_ok=True, spot=652.4):
     monkeypatch.setattr(PL, "LIVE_STATE_PATH", str(tmp_path / "s.json"))
     monkeypatch.setattr(tradier_orders, "LIVE_ORDERS", True)
     monkeypatch.setattr(PL, "ENABLED", True)
-    monkeypatch.setenv("TRADING_BUCKET_QQQ_0DTE", "true")
     monkeypatch.setattr(PL, "candidate", lambda now, **k: {"call": True, "stop": 650.8, "entry_spot": 652.4, "atr10": 8.0, "bar": "b", "day": DAY})
     monkeypatch.setattr(nodes, "current_equity", lambda b: SimpleNamespace(halted=False, equity=500.0))
     monkeypatch.setattr(nodes, "fetch_qqq_spot", lambda: spot)
@@ -108,14 +107,11 @@ def test_entry_refusals_each_use_up_the_day(monkeypatch, tmp_path):
         assert PL.load_state(DAY)["attempted"] is True
 
 
-def test_entry_respects_the_qqq_0dte_bucket_and_keeps_the_day_unspent(monkeypatch, tmp_path):
+def test_entry_does_not_depend_on_the_qqq_0dte_bucket(monkeypatch, tmp_path):
     _guards(monkeypatch, tmp_path)
-    monkeypatch.setenv("TRADING_BUCKET_QQQ_0DTE", "false")
+    monkeypatch.setenv("TRADING_BUCKET_QQQ_0DTE", "false")          # band touch's switch; PDHL runs on TRADING_PDHL_LIVE alone
     broker = MockBrokerClient(position=None, available_cash=500)
-    assert nodes._pdhl_entry(broker, NOW, False, False) is None and broker.get_open_position() is None
-    assert not PL.load_state(DAY).get("attempted")                                  # turning the bucket on later still allows today's entry
-    monkeypatch.setenv("TRADING_BUCKET_QQQ_0DTE", "true")
-    assert nodes._pdhl_entry(broker, NOW, False, False) is not None
+    assert nodes._pdhl_entry(broker, NOW, False, False) is not None and broker.get_open_position() is not None
 
 
 def test_entry_never_opens_over_a_position_disabled_or_without_live_orders(monkeypatch, tmp_path):

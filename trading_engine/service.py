@@ -713,6 +713,9 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                 position_recorder.record_open(
                     new_position, _decision_price, new_position.entry_net_debit,
                     bool(_opened and _opened.get("filled") is True))
+                if _opened and _opened.get("filled") is True:
+                    from . import bandtouch_preview            # log-only exit grid on the same path; never raises
+                    bandtouch_preview.start(new_position, new_position.entry_net_debit)
                 if _open_rejected(_opened):
                     # No row. See _open_rejected for the session this cost.
                     logger.error(

@@ -164,6 +164,13 @@ async def _run() -> int:
     except Exception:
         logger.debug("PDHL preview skipped.", exc_info=True)
 
+    # Band-touch exit grid: re-marks the engine's own band-touch trades on real quotes, past their real exit. Log only.
+    try:
+        from trading_engine import bandtouch_preview
+        bandtouch_preview.observe(now)
+    except Exception:
+        logger.debug("Band-touch shadow skipped.", exc_info=True)
+
     db = SessionLocal()
     try:
         state = await execute_and_persist_cycle(db)

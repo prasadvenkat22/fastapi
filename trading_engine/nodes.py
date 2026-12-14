@@ -1453,10 +1453,6 @@ def _pdhl_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
     try:
         if in_warmup or halt or broker.get_open_position() is not None or not tradier_orders.LIVE_ORDERS:
             return None
-        # Same master switch as the engine's own QQQ entries (section 227); checked before the
-        # one-attempt-a-day mark so turning the bucket on later today still allows the entry.
-        if os.getenv("TRADING_BUCKET_QQQ_0DTE", "false").lower() != "true":
-            return None
         cand = pdhl_live.candidate(now)
         if cand is None:
             return None

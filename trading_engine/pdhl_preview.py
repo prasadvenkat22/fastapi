@@ -213,6 +213,8 @@ def observe(now: "datetime | None" = None) -> None:
                 book = _book(strikes, cp)
                 legs[cp] = {"long": strikes[0], "short": strikes[1], "entry": book.get("ask"), "open": book.get("ask") is not None}
             state["legs"], state["sig_call"], state["inside_day"] = legs, sig["call"], sig.get("inside_day")
+            state["signal"] = {"call": sig["call"], "spot": sig["spot"], "atr10": sig.get("atr10"), "bar": sig["bar"],
+                               "at": datetime.now(NY).timestamp()}                  # read by pdhl_live (off by default)
             state["alts"] = []
             for cp, leg in legs.items():
                 for nm in ("A18", "A17"):

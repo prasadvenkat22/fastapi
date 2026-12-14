@@ -23,6 +23,7 @@ from .equity import (MAX_CONSECUTIVE_LOSSES, blocked_direction, consecutive_loss
 from . import playbook as PB
 from . import exit_rules as XR
 from . import orb_live
+from . import pdhl_live
 from .playbook import strikes_for, thresholds_for, window_for, window_for_direction
 from .broker import (
     BEAR_PUT_SPREAD,
@@ -1438,6 +1439,66 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
         return None
 
 
+def _pdhl_exit(position, band: dict) -> "str | None":
+    """Exit reason for a live PDHL position, or None: the underlying stop only."""
+    call = position.strategy == BULL_CALL_SPREAD
+    st = pdhl_live.load_state(datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d"))
+    if st.get("stop") is not None and pdhl_live.stop_hit(call, float(band["spot"]), float(st["stop"])):
+        return "PDHL_STOP"
+    return None
+
+
+def _pdhl_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
+    """Open the live PDHL candidate if every guard passes. Returns (action, playbook) or None. Never raises."""
+    try:
+        if in_warmup or halt or broker.get_open_position() is not None or not tradier_orders.LIVE_ORDERS:
+            return None
+        cand = pdhl_live.candidate(now)
+        if cand is None:
+            return None
+        live = pdhl_live.load_state(cand["day"])
+        live.update(attempted=True, call=cand["call"], stop=cand["stop"], entry_spot=cand["entry_spot"], bar=cand["bar"])
+        pdhl_live.save_state(live)                      # one attempt a day, even if a guard refuses it
+        eq = current_equity(POSITION_BUDGET)
+        if eq.halted:
+            logger.info("PDHL live: daily-loss halt active — no entry.")
+            return None
+        bullish = cand["call"]
+        strategy = BULL_CALL_SPREAD if bullish else BEAR_PUT_SPREAD
+        spot = float(fetch_qqq_spot())
+        if abs(spot - cand["entry_spot"]) > pdhl_live.MAX_DRIFT_ATR * cand["atr10"]:
+            logger.info("PDHL live: QQQ %.2f is more than %.2f from the signal close %.2f — not chasing.",
+                        spot, pdhl_live.MAX_DRIFT_ATR * cand["atr10"], cand["entry_spot"])
+            return None
+        atm = round_to_strike(spot)
+        long_strike = atm
+        short_strike = atm + pdhl_live.width() if bullish else atm - pdhl_live.width()
+        net_debit = fill_price(estimate_spread_value(strategy, long_strike, short_strike, spot), "buy")
+        try:
+            market = chain_vertical(fetch_option_chain(), option_type_for(strategy), long_strike, short_strike)
+            if market is not None and market["ask"] > 0:
+                net_debit = market["ask"]
+        except Exception:
+            logger.exception("PDHL live: chain fetch failed — pricing from the model.")
+        if net_debit > pdhl_live.max_debit():
+            logger.info("PDHL live: the %.0f/%.0f spread asks $%.2f, above the $%.2f cap — no entry.",
+                        long_strike, short_strike, net_debit, pdhl_live.max_debit())
+            return None
+        if cap_to_buying_power(1, net_debit * 100) < 1:
+            logger.info("PDHL live: buying power does not cover one $%.0f spread — no entry.", net_debit * 100)
+            return None
+        logger.info("PDHL live: entering %s %.0f/%.0f x1 at $%.2f (stop level %.2f, signal bar %s).",
+                    "BULL" if bullish else "BEAR", long_strike, short_strike, net_debit, cand["stop"], cand["bar"])
+        if bullish:
+            broker.place_bull_call_spread("QQQ", 1, long_strike, short_strike, net_debit, pdhl_live.PLAYBOOK)
+            return "BUY_CALL_SPREAD", pdhl_live.PLAYBOOK
+        broker.place_bear_put_spread("QQQ", 1, long_strike, short_strike, net_debit, pdhl_live.PLAYBOOK)
+        return "BUY_PUT_SPREAD", pdhl_live.PLAYBOOK
+    except Exception:
+        logger.exception("PDHL live entry failed — no entry.")
+        return None
+
+
 def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -> dict:
     if os.path.exists(KILL_SWITCH_PATH):
         logger.warning("KILL_SWITCH.txt present — halting all algorithmic execution.")
@@ -1464,11 +1525,15 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             position.playbook, (TAKE_PROFIT_PCT, STOP_LOSS_PCT, STOP_LOSS_PCT))
         # Ticked every cycle, before the ladder, so recoveries reach the clock.
         orb_pos = orb_live.is_orb_position(getattr(position, "playbook", ""))
+        pdhl_pos = pdhl_live.is_pdhl_position(getattr(position, "playbook", ""))
+        solo_pos = orb_pos or pdhl_pos                  # no engine take profit / profit lock: these run to their own exit
         if orb_pos:
             stop_pct = orb_live.backstop_pct()          # a wide backstop only; the ORB stop is structural
+        elif pdhl_pos:
+            stop_pct = pdhl_live.backstop_pct()         # likewise: the PDHL stop is on the underlying
         stop_ok = _stop_confirmed(position, return_pct, stop_pct)
         touch_pos = (getattr(position, "playbook", "") or "").startswith("BAND_TOUCH")
-        band = _band_touch() if ((touch_pos or orb_pos) and not force_close) else None
+        band = _band_touch() if ((touch_pos or solo_pos) and not force_close) else None
         engine_tp = PB.ENGINE_TAKE_PROFIT_PCT
         lock_floor = XR.opt_float("TRADING_ENGINE_PROFIT_LOCK_PCT", 20.0)
         lock_arm = XR.opt_float("TRADING_ENGINE_PROFIT_LOCK_ARM_PCT", 30.0)
@@ -1486,7 +1551,12 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                         "n/a" if band.get("ema9") is None else f"{band['ema9']:.2f}")
             broker.sell_all(position.underlying)
             action = "SELL_ALL"
-        elif (engine_tp is not None and not orb_pos and not is_credit(position.strategy)
+        elif pdhl_pos and band and _pdhl_exit(position, band) is not None:
+            exit_reason = _pdhl_exit(position, band)
+            logger.info("PDHL exit [%s]: %s at %+.1f%% (QQQ %.2f) — booking.", exit_reason, position.strategy, return_pct, band["spot"])
+            broker.sell_all(position.underlying)
+            action = "SELL_ALL"
+        elif (engine_tp is not None and not solo_pos and not is_credit(position.strategy)
               and return_pct >= engine_tp):
             logger.info("Engine take-profit: %s at %+.1f%% reached the %+.0f%% setting — booking.",
                         position.strategy, return_pct, engine_tp)
@@ -1506,7 +1576,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                         band["last_close"], band["ema9"], position.strategy, return_pct)
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "EMA9_CUT"
-        elif (not orb_pos and not is_credit(position.strategy)
+        elif (not solo_pos and not is_credit(position.strategy)
               and XR.profit_lock(peak, return_pct, lock_arm, lock_floor)):
             logger.info("Engine profit lock: %s peaked %+.1f%% (lock arms at %+.0f%%) and is back "
                         "to %+.1f%% (lock %+.0f%%) — booking what is left.",
@@ -1527,6 +1597,10 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
         _orb = _orb_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
         if _orb is not None:
             action, playbook = _orb
+        else:
+            _pd = _pdhl_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
+            if _pd is not None:
+                action, playbook = _pd
 
     # ---- Entry: the 1-minute band touch ----------------------------------
     # Checked after management, so a cycle that books the target can re-enter

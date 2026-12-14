@@ -353,6 +353,17 @@ REGISTRY: tuple[Setting, ...] = (
             "price and leverage, about $200-250 per contract).", "$", 1, 5),
     Setting("TRADING_ORB_LIVE_BACKSTOP_PCT", "Live ORB: backstop stop", G_ENGINE, "float", "-60",
             "A wide percentage stop for a dead data feed. The real stop is the far side of the opening range.", "%", -100, -10),
+    Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
+            "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
+            "no older than 10 minutes, an underlying stop of 0.20 x the 10-day ATR from the signal close, held to the force "
+            "close. Needs live orders on and buying power. OFF by default: the evidence is an in-sample, formula-priced "
+            "replay plus one forward session."),
+    Setting("TRADING_PDHL_LIVE_MAX_DEBIT", "Live PDHL: max spread price", G_ENGINE, "float", "1.5",
+            "No live PDHL entry if the spread asks more than this ($1.50 = $150 for one contract).", "$", 0.3, 4),
+    Setting("TRADING_PDHL_LIVE_WIDTH", "Live PDHL: spread width", G_ENGINE, "float", "2",
+            "Dollar width of the live PDHL spread. 2 is what the preview scores.", "$", 1, 5),
+    Setting("TRADING_PDHL_LIVE_BACKSTOP_PCT", "Live PDHL: backstop stop", G_ENGINE, "float", "-60",
+            "A wide percentage stop for a dead data feed. The real stop is on the underlying.", "%", -100, -10),
     Setting("TRADING_MID_ORDERS", "Work orders from the mid", G_ENGINE, "bool", "true",
             "Entries (QQQ engine and the stock books) rest at the spread's mid and are skipped if "
             "they do not fill. QQQ exits (take profit, 20-SMA target, and stops when 'stops at the "
@@ -716,6 +727,10 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_LIVE_MAX_DEBIT": ("qqq", 90, "Live ORB: max spread price"),
     "TRADING_ORB_LIVE_WIDTH": ("qqq", 92, "Live ORB: spread width"),
     "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 91, "Live ORB: backstop stop"),
+    "TRADING_PDHL_LIVE": ("qqq", 93, "Live PDHL (prior-day high/low)"),
+    "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 94, "Live PDHL: max spread price"),
+    "TRADING_PDHL_LIVE_WIDTH": ("qqq", 96, "Live PDHL: spread width"),
+    "TRADING_PDHL_LIVE_BACKSTOP_PCT": ("qqq", 95, "Live PDHL: backstop stop"),
     "TRADING_ENGINE_EMA9_CUT_MIN_PCT": ("qqq", 88, "EMA9 cut: minimum return"),
     "TRADING_ORPHAN_PROFIT_LOCK_ARM_PCT": ("s0", 72, "Profit lock: arms at"),
     "TRADING_ORPHAN_PROFIT_LOCK_PCT": ("s0", 73, "Profit books at (sells if back to)"),

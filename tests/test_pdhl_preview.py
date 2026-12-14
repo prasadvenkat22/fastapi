@@ -52,3 +52,26 @@ def test_scorecard_counts_no_signal_days_and_verdicts():
 def test_off_switch_and_no_exceptions(monkeypatch):
     monkeypatch.setattr(P, "ENABLED", False)
     assert P.observe() is None
+
+
+def test_inside_day_tag_is_logged_not_applied():
+    days = [{"high": 100 + i, "low": 96 + i, "close": 98 + i} for i in range(10)]          # range 4, ATR ~4
+    days.append({"high": 110.0, "low": 109.0, "close": 109.5})                              # range 1 < 0.6 x ATR
+    c = P.compression(days)
+    assert c["inside_day"] is True and c["range"] == 1.0 and c["atr10"] > 3
+    days[-1] = {"high": 113.0, "low": 108.0, "close": 112.0}
+    assert P.compression(days)["inside_day"] is False
+    assert P.compression(days[:5])["inside_day"] is None                                    # under 11 days: unknown, not False
+    prior = {"high": 650.0, "low": 644.0, **P.compression([{"high": 1, "low": 1, "close": 1}])}
+    s = P.signal_for([bar("09:40", 650.5)], prior, {})
+    assert s is not None and s["inside_day"] is None                                        # a signal still fires either way
+
+
+def test_scorecard_split_is_information_only():
+    rows = [{"kind": "exit", "day": "a", "entry": 1.0, "per_share": 0.4, "chosen": True, "inside_day": True},
+            {"kind": "exit", "day": "a", "entry": 1.0, "per_share": -0.2, "chosen": False, "inside_day": True},
+            {"kind": "exit", "day": "b", "entry": 1.0, "per_share": -0.3, "chosen": True, "inside_day": False},
+            {"kind": "exit", "day": "c", "entry": 1.0, "per_share": 0.1, "chosen": True}]          # untagged: left out
+    sp = SC.split_inside(rows)
+    assert sp["inside"]["n"] == 1 and sp["other days"]["n"] == 1
+    assert sp["inside"]["chosen"] > 39 and sp["other days"]["chosen"] < -30

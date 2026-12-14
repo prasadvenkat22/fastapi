@@ -41,6 +41,17 @@ def score(rows: list) -> dict:
             "wins": sum(1 for d in done if d["chosen"] > 0)}
 
 
+def split_inside(rows: list) -> dict:
+    """INFORMATION ONLY (the verdict ignores it): chosen and inverse $/trade on signals tagged inside_day True vs False."""
+    out = {True: {"chosen": [], "other": []}, False: {"chosen": [], "other": []}}
+    for r in rows:
+        if r.get("kind") == "exit" and r.get("entry") and r.get("inside_day") is not None:
+            out[bool(r["inside_day"])]["chosen" if r.get("chosen") else "other"].append(r["per_share"] * 100 - FEES * 200)
+    return {("inside" if k else "other days"): {"n": len(v["chosen"]),
+            "chosen": sum(v["chosen"]) / len(v["chosen"]) if v["chosen"] else None,
+            "inverse": sum(v["other"]) / len(v["other"]) if v["other"] else None} for k, v in out.items()}
+
+
 def verdict(s: dict) -> str:
     if s["sessions"] < MIN_SESSIONS:
         return f"KEEP COLLECTING ({s['sessions']}/{MIN_SESSIONS} sessions)"
@@ -58,6 +69,9 @@ def main() -> None:
     print(f"per session: chosen {s['chosen_per_session']:+.2f}  other (inverse) {s['other_per_session']:+.2f}  "
           f"control {s['control_per_session']:+.2f}")
     print(verdict(s))
+    for k, v in split_inside(load(path)).items():
+        if v["n"]:
+            print(f"  {k:10s} n={v['n']:3d}  chosen {v['chosen']:+.2f}/trade  inverse {v['inverse']:+.2f}/trade  (tag only, not in the verdict)")
 
 
 if __name__ == "__main__":

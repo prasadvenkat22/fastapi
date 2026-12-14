@@ -12,6 +12,10 @@ ask in the cycle the bar completes. Exit, checked at each completed 5-minute bar
 bid <= -35% of the entry -> exit at the bid; mid >= +40% -> exit at mid - 0.01; 15:45 -> the bid. BOTH sides are tracked from
 the same bar so the inverse (the other side) and the coin-flip control (their average) can be scored.
 
+TAG (2026-12-13): each signal also carries inside_day (prior range < 0.6 x ATR10), prior_range and atr10. It is logged, never
+applied: a 60-session replay found the same breakout stronger on compressed days (16 trades, t +1.0, not significant), so the
+forward rows can score it with and without. The rule is not refitted.
+
 Rows (pdhl_signals.jsonl): "session" (one a day, so no-signal days count), "signal", "mark" (per bar, both sides), "exit"
 (per side, with the hypothetical $ per share). Every public function swallows its errors. Off with TRADING_PDHL_PREVIEW=false.
 """
@@ -49,7 +53,8 @@ def signal_for(bars: list, prior: "dict | None", state: dict) -> "dict | None":
         if c > prior["high"] or c < prior["low"]:
             state["signalled"] = True
             return {"call": c > prior["high"], "bar": b["time"], "spot": c,
-                    "prior_high": prior["high"], "prior_low": prior["low"]}
+                    "prior_high": prior["high"], "prior_low": prior["low"],
+                    "inside_day": prior.get("inside_day"), "prior_range": prior.get("range"), "atr10": prior.get("atr10")}
     return None
 
 
@@ -64,6 +69,21 @@ def exit_check(entry: float, bid: "float | None", mid: "float | None", t: dtime)
     if t >= FORCE:
         return "FORCE", bid
     return None
+
+
+INSIDE_RATIO = 0.6      # pre-registered 2026-12-13: prior range < 0.6 x ATR10 tags the signal "inside_day"; a TAG, never a filter
+
+
+def compression(rows: list) -> dict:
+    """Pure. rows = completed daily bars, oldest first, each with high/low/close. Prior day's range, the 10-day ATR up to
+    and including it (true range vs the close before), and inside_day = range < INSIDE_RATIO x ATR10. None when under 11 days."""
+    if len(rows) < 11:
+        return {"range": None, "atr10": None, "inside_day": None}
+    trs = [max(float(r["high"]) - float(r["low"]), abs(float(r["high"]) - float(p["close"])), abs(float(r["low"]) - float(p["close"])))
+           for p, r in zip(rows[-11:-1], rows[-10:])]
+    atr = sum(trs) / 10.0
+    rng = float(rows[-1]["high"]) - float(rows[-1]["low"])
+    return {"range": round(rng, 4), "atr10": round(atr, 4), "inside_day": bool(atr > 0 and rng < INSIDE_RATIO * atr)}
 
 
 def _strikes(spot: float) -> dict:
@@ -85,13 +105,14 @@ def _prior_day(now: datetime) -> "dict | None":
     from . import tradier_orders
     today = now.strftime("%Y-%m-%d")
     r = httpx.get(f"{tradier_orders._base()}/markets/history",
-                  params={"symbol": "QQQ", "interval": "daily", "start": (now - timedelta(days=10)).strftime("%Y-%m-%d"),
+                  params={"symbol": "QQQ", "interval": "daily", "start": (now - timedelta(days=30)).strftime("%Y-%m-%d"),
                           "end": today}, headers=tradier_orders._headers(), timeout=10.0)
     r.raise_for_status()
     rows = ((r.json() or {}).get("history") or {}).get("day") or []
     rows = [rows] if isinstance(rows, dict) else rows
     rows = [d for d in rows if str(d.get("date")) < today]
-    return {"high": float(rows[-1]["high"]), "low": float(rows[-1]["low"]), "date": rows[-1]["date"]} if rows else None
+    return {"high": float(rows[-1]["high"]), "low": float(rows[-1]["low"]), "date": rows[-1]["date"],
+            **compression(rows)} if rows else None
 
 
 def _load_state(day: str) -> dict:
@@ -139,7 +160,7 @@ def observe(now: "datetime | None" = None) -> None:
             for cp, strikes in _strikes(sig["spot"]).items():
                 book = _book(strikes, cp)
                 legs[cp] = {"long": strikes[0], "short": strikes[1], "entry": book.get("ask"), "open": book.get("ask") is not None}
-            state["legs"], state["sig_call"] = legs, sig["call"]
+            state["legs"], state["sig_call"], state["inside_day"] = legs, sig["call"], sig.get("inside_day")
             _append({"t": stamp, "day": day, "kind": "signal", "side": "CALL" if sig["call"] else "PUT", **sig,
                      "books": {cp: {**{k: v for k, v in leg.items() if k != "open"}} for cp, leg in legs.items()}})
         for cp, leg in (state.get("legs") or {}).items():
@@ -154,7 +175,7 @@ def observe(now: "datetime | None" = None) -> None:
                 leg["open"] = False
                 _append({"t": stamp, "day": day, "kind": "exit", "side": cp.upper(), "reason": res[0], "exit": res[1],
                          "entry": leg["entry"], "per_share": round(res[1] - leg["entry"], 4),
-                         "chosen": (cp == "call") == bool(state.get("sig_call"))})
+                         "chosen": (cp == "call") == bool(state.get("sig_call")), "inside_day": state.get("inside_day")})
         with open(STATE_PATH, "w", encoding="utf-8") as fh:
             json.dump(state, fh)
     except Exception:

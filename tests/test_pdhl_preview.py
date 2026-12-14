@@ -12,21 +12,21 @@ def bar(hhmm, close):
 
 def test_signal_call_put_none_and_once_a_day():
     st = {}
-    bars = [bar("09:30", 649), bar("09:35", 648)]
+    bars = [bar("09:30", 649), bar("09:35", 648), bar("09:40", 651)]   # 09:40 closes 09:45 but is NOT eligible: the window opens at bar start 09:45
     assert P.signal_for(bars, PRIOR, st) is None
-    bars.append(bar("09:40", 650.5))                                             # bars arrive one at a time
+    bars.append(bar("09:45", 650.5))                                             # bars arrive one at a time
     s = P.signal_for(bars, PRIOR, st)
     assert s["call"] is True and s["spot"] == 650.5
-    bars.append(bar("09:45", 643))
+    bars.append(bar("09:50", 643))
     assert P.signal_for(bars, PRIOR, st) is None                                 # once a day
     st2 = {}
-    assert P.signal_for([bar("09:40", 643.5)], PRIOR, st2)["call"] is False
+    assert P.signal_for([bar("09:45", 643.5)], PRIOR, st2)["call"] is False
 
 
 def test_entry_window_and_missing_prior():
-    assert P.signal_for([bar("09:30", 651)], PRIOR, {}) is None                  # closes 09:35, before 09:45
-    assert P.signal_for([bar("14:00", 651)], PRIOR, {}) is None                  # closes 14:05, after the window
-    assert P.signal_for([bar("13:55", 651)], PRIOR, {}) is not None
+    assert P.signal_for([bar("09:40", 651)], PRIOR, {}) is None                  # starts 09:40, before 09:45 (the replay rule)
+    assert P.signal_for([bar("14:05", 651)], PRIOR, {}) is None                  # starts after 14:00
+    assert P.signal_for([bar("14:00", 651)], PRIOR, {}) is not None
     assert P.signal_for([bar("10:00", 651)], None, {}) is None
 
 
@@ -63,7 +63,7 @@ def test_inside_day_tag_is_logged_not_applied():
     assert P.compression(days)["inside_day"] is False
     assert P.compression(days[:5])["inside_day"] is None                                    # under 11 days: unknown, not False
     prior = {"high": 650.0, "low": 644.0, **P.compression([{"high": 1, "low": 1, "close": 1}])}
-    s = P.signal_for([bar("09:40", 650.5)], prior, {})
+    s = P.signal_for([bar("09:45", 650.5)], prior, {})
     assert s is not None and s["inside_day"] is None                                        # a signal still fires either way
 
 

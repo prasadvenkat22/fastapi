@@ -52,7 +52,7 @@ def signal_for(bars: list, prior: "dict | None", state: dict) -> "dict | None":
         b = bars[j]
         t = datetime.strptime(b["time"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")
         state["seen"] = j + 1
-        if not (ENTRY_START <= (t + timedelta(minutes=5)).time() <= ENTRY_END):     # bar close time
+        if not (ENTRY_START <= t.time() <= ENTRY_END):     # bar START time, as in the replay: the first eligible bar is 09:45-09:50
             continue
         c = float(b["close"])
         if c > prior["high"] or c < prior["low"]:

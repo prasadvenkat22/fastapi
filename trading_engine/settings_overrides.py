@@ -343,18 +343,19 @@ REGISTRY: tuple[Setting, ...] = (
             "The EMA9 cut only fires at or above this return. 0 = protect flat or winning trades; a negative value "
             "also cuts losers (the replay found that worse).", "%", -100, 100),
     Setting("TRADING_ORB_LIVE", "Live ORB (candidate D)", G_ENGINE, "bool", "false",
-            "OPENING-RANGE BREAKOUT. WHAT: mark QQQ's high and low for the opening range (ORB: opening range, 15 min by "
-            "default). SIGNAL: a completed 5-minute bar closes beyond the range AND on the same side of the session VWAP, "
-            "inside the signal window, on a day whose prior range was under its 10-day ATR (filter B). GATES (if set below): "
-            "the VWAP must have drifted WITH the trade over the last N bars (12 = a net-rising VWAP for an hour = sustained "
-            "institutional buying; falling for a put), and net breadth (ADDQ, advancers minus decliners) must have moved "
-            "with the trade over the last few bars; a missing breadth reading blocks the entry. TRADE: 1 contract, ATM "
-            "debit vertical, one try a day, until the last-entry time below. EXITS: the underlying trades back through the "
-            "far side of the opening range (structural stop), a 1-minute close beyond the 9-EMA against the trade, the "
-            "15:45 force close, and a wide backstop for a dead data feed. EVIDENCE: a 60-session formula-priced replay, not "
-            "yet confirmed on real quotes. With the gates on, 15-minute range, entries to 12:00: baseline -$0.47/day, "
-            "VWAP-slope alone +$8.83, plus ADDQ +$10.12, positive in both halves; the inverse trades about zero. Needs "
-            "live orders on and buying power for the spread."),
+            "OPENING-RANGE BREAKOUT. The only model that can place a trade right now (band touch, PDHL and the stock books "
+            "are off). AS RUN SINCE 2026-12-21. SIGNAL: QQQ's high and low for the first 15 minutes set the range; a "
+            "completed 5-minute bar must close beyond it AND on the same side of the session VWAP. GATES (on): the VWAP must "
+            "have moved WITH the trade over the last hour (12 five-minute bars: rising for a call, falling for a put = "
+            "sustained institutional buying or selling), and net breadth (ADDQ, advancers minus decliners) must have moved "
+            "with the trade over the last 15 minutes; a missing breadth reading blocks the entry. Entries run until 12:00 ET. "
+            "The old quiet-day filter (B) is OFF. TRADE: 1 contract, ATM debit vertical, $2 wide, one try a day, skipped if "
+            "the spread asks more than the cap or the account lacks the buying power (about $100 free). EXIT: held until the "
+            "underlying trades back through the far side of the opening range (structural stop), a wide -60% backstop for a "
+            "dead data feed, or the 15:45 force close; the 9-EMA cut is OFF. EVIDENCE: 60-session replay on modelled prices "
+            "+$10.77/day (46 trades, positive in both halves, worst day -$91). On real quotes, Dec 14-18: -$5.30 with the EMA9 "
+            "cut, +$173.70 holding to the close (5 trades, one unusually trending week). Not yet proven on real money. Each "
+            "part has its own switch below (filter B, 9-EMA cut, VWAP and ADDQ gates, range, window). Needs live orders on."),
     Setting("TRADING_ORB_LIVE_MAX_DEBIT", "Live ORB: max spread price", G_ENGINE, "float", "2.5",
             "No live ORB entry if the width-4 spread asks more than this ($2.50 = $250 for one contract).", "$", 0.5, 4),
     Setting("TRADING_ORB_LIVE_WIDTH", "Live ORB: spread width", G_ENGINE, "float", "2",

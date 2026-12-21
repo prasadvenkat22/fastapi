@@ -353,6 +353,23 @@ REGISTRY: tuple[Setting, ...] = (
             "price and leverage, about $200-250 per contract).", "$", 1, 5),
     Setting("TRADING_ORB_LIVE_BACKSTOP_PCT", "Live ORB: backstop stop", G_ENGINE, "float", "-60",
             "A wide percentage stop for a dead data feed. The real stop is the far side of the opening range.", "%", -100, -10),
+    Setting("TRADING_ORB_RANGE_MIN", "ORB: opening range (minutes)", G_ENGINE, "int", "15",
+            "Length of the opening range the ORB signal breaks out of, in minutes (multiple of 5). 15 is the original; a "
+            "60-session replay favoured 60 but with few trades.", "min", 5, 60),
+    Setting("TRADING_ORB_ENTRY_END", "ORB: signal window ends (ET)", G_ENGINE, "time", "10:45",
+            "No new ORB signal from this time (shared by the preview scorecard and live ORB)."),
+    Setting("TRADING_ORB_LIVE_LAST_ENTRY", "Live ORB: last entry (ET)", G_ENGINE, "time", "11:00",
+            "Live ORB places no new trade from this time. Keep it at or after the signal window end."),
+    Setting("TRADING_ORB_VWAP_SLOPE_BARS", "ORB: VWAP slope gate (5-min bars)", G_ENGINE, "int", "0",
+            "0 = off. Otherwise the session VWAP must have moved WITH the trade (up for a call, down for a put) by more than "
+            "the size below over this many 5-minute bars. 12 = a net-rising VWAP for an hour.", "bars", 0, 48),
+    Setting("TRADING_ORB_VWAP_SLOPE_MIN", "ORB: VWAP slope gate size", G_ENGINE, "float", "0",
+            "Dollars the VWAP must move with the trade over the window above.", "$", 0, 5),
+    Setting("TRADING_ORB_ADDQ_BARS", "ORB: ADDQ gate (5-min bars)", G_ENGINE, "int", "0",
+            "0 = off. Otherwise net breadth (advancers - decliners) must have moved WITH the trade by more than the size "
+            "below over this many 5-minute bars. A missing breadth reading blocks the entry.", "bars", 0, 24),
+    Setting("TRADING_ORB_ADDQ_MIN", "ORB: ADDQ gate size", G_ENGINE, "float", "0",
+            "Net-ratio change (-1..1 scale) the breadth must move with the trade over the window above.", "", 0, 1),
     Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
             "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
             "no older than 10 minutes, an underlying stop of 0.20 x the 10-day ATR from the signal close, held to the force "
@@ -727,6 +744,13 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_LIVE_MAX_DEBIT": ("qqq", 90, "Live ORB: max spread price"),
     "TRADING_ORB_LIVE_WIDTH": ("qqq", 92, "Live ORB: spread width"),
     "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 91, "Live ORB: backstop stop"),
+    "TRADING_ORB_RANGE_MIN": ("qqq", 97, "ORB: opening range (minutes)"),
+    "TRADING_ORB_ENTRY_END": ("qqq", 98, "ORB: signal window ends"),
+    "TRADING_ORB_LIVE_LAST_ENTRY": ("qqq", 99, "Live ORB: last entry"),
+    "TRADING_ORB_VWAP_SLOPE_BARS": ("qqq", 100, "ORB: VWAP slope gate"),
+    "TRADING_ORB_VWAP_SLOPE_MIN": ("qqq", 101, "ORB: VWAP slope gate size"),
+    "TRADING_ORB_ADDQ_BARS": ("qqq", 102, "ORB: ADDQ gate"),
+    "TRADING_ORB_ADDQ_MIN": ("qqq", 103, "ORB: ADDQ gate size"),
     "TRADING_PDHL_LIVE": ("qqq", 93, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 94, "Live PDHL: max spread price"),
     "TRADING_PDHL_LIVE_WIDTH": ("qqq", 96, "Live PDHL: spread width"),

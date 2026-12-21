@@ -43,6 +43,11 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIVE_STATE_PATH = os.getenv("TRADING_ORB_LIVE_STATE_PATH", os.path.join(_ROOT, "orb_live_state.json"))
 
 
+def filter_b_on() -> bool:
+    """Filter B (prior day's range under its 10-day ATR) gates live entries unless TRADING_ORB_FILTER_B=false."""
+    return os.getenv("TRADING_ORB_FILTER_B", "true").lower() == "true"
+
+
 def max_debit() -> float:
     try:
         return float(os.getenv("TRADING_ORB_LIVE_MAX_DEBIT", "2.50"))
@@ -99,7 +104,7 @@ def candidate(now: datetime, enabled: "bool | None" = None, preview_state: "dict
     sig, ctx = preview_state.get("signal"), preview_state.get("ctx")
     if preview_state.get("day") != day or not sig or not ctx:
         return None
-    if not (ctx.get("prior_range") is not None and ctx.get("atr10") and ctx["prior_range"] < ctx["atr10"]):
+    if filter_b_on() and not (ctx.get("prior_range") is not None and ctx.get("atr10") and ctx["prior_range"] < ctx["atr10"]):
         return None                                   # filter B: the prior day's range under its 10-day ATR
     return {"call": bool(sig["call"]), "stop": float(sig["stop"]), "entry_spot": float(sig["entry_spot"]),
             "bar": sig["bar"], "day": day}

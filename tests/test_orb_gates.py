@@ -56,3 +56,14 @@ def test_addq_must_move_with_the_trade(monkeypatch):
     assert st.get("signalled") and ev[0]["addq_change"] > 0
     st, _ = _run(RISING, monkeypatch, abars=3, addq=falling)
     assert not st.get("signalled")                                  # call, but breadth falling
+
+
+def test_filter_b_can_be_switched_off(monkeypatch):
+    from trading_engine import orb_live as L
+    now = datetime(2026, 12, 21, 10, 40)
+    prev = {"day": "2026-12-21", "signal": {"call": True, "stop": 99.0, "entry_spot": 101.0, "bar": "2026-12-21T10:35:00"},
+            "ctx": {"prior_range": 18.0, "atr10": 15.0}}                    # a wide prior day: filter B refuses it
+    monkeypatch.delenv("TRADING_ORB_FILTER_B", raising=False)
+    assert L.candidate(now, enabled=True, preview_state=prev, live_state={}) is None
+    monkeypatch.setenv("TRADING_ORB_FILTER_B", "false")
+    assert L.candidate(now, enabled=True, preview_state=prev, live_state={})["call"] is True

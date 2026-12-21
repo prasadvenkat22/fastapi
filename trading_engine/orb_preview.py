@@ -38,8 +38,28 @@ PATH = os.getenv("TRADING_ORB_PATH", os.path.join(_ROOT, "orb_signals.jsonl"))
 STATE_PATH = os.getenv("TRADING_ORB_STATE_PATH", os.path.join(_ROOT, "orb_preview_state.json"))
 WIDTH = 2.0
 WIDTH_D = 4.0
-RANGE_BARS = 3                    # 09:30, 09:35, 09:40 -> a 15-minute opening range
-ENTRY_END = dtime(10, 45)
+
+
+def _env_time(name: str, default: str) -> dtime:
+    try:
+        h, m = os.getenv(name, default).split(":")[:2]
+        return dtime(int(h), int(m))
+    except (ValueError, TypeError):
+        h, m = default.split(":")
+        return dtime(int(h), int(m))
+
+
+def _range_bars() -> int:
+    """Opening range in 5-minute bars from TRADING_ORB_RANGE_MIN (default 15 = 09:30, 09:35, 09:40). 5..60, multiples of 5."""
+    try:
+        m = int(float(os.getenv("TRADING_ORB_RANGE_MIN", "15")))
+    except ValueError:
+        m = 15
+    return m // 5 if 5 <= m <= 60 and m % 5 == 0 else 3
+
+
+RANGE_BARS = _range_bars()
+ENTRY_END = _env_time("TRADING_ORB_ENTRY_END", "10:45")
 FORCE = dtime(15, 45)
 WIDTH_LO, WIDTH_HI = 0.20, 0.55   # filter C, as a multiple of the 14-day ATR
 HALF_R = 1.5

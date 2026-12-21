@@ -20,6 +20,8 @@ import logging
 import os
 from datetime import datetime, time as dtime
 
+from . import orb_preview
+
 logger = logging.getLogger(__name__)
 
 ENABLED = os.getenv("TRADING_ORB_LIVE", "false").lower() == "true"
@@ -35,7 +37,7 @@ def width() -> float:
     return w if 1.0 <= w <= 5.0 else WIDTH_DEFAULT
 
 
-LAST_ENTRY = dtime(11, 0)
+LAST_ENTRY = orb_preview._env_time("TRADING_ORB_LIVE_LAST_ENTRY", "11:00")
 PLAYBOOK = "ORB_D:BREAKOUT"
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIVE_STATE_PATH = os.getenv("TRADING_ORB_LIVE_STATE_PATH", os.path.join(_ROOT, "orb_live_state.json"))

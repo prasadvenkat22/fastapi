@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 NY = ZoneInfo("America/New_York")
 ENABLED = os.getenv("TRADING_LADDER_RECORDER", "true").lower() == "true"
+FIRST_ROW = dtime(9, 31)
 LADDER = int(os.getenv("TRADING_LADDER_STRIKES", "5"))      # strikes each side of the money
 PATH = os.getenv("TRADING_LADDER_PATH", os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ladder.jsonl"))
@@ -60,7 +61,9 @@ def record(now: "datetime | None" = None) -> None:
         from . import tradier_orders
         from .data_feed import today_expiry, fetch_qqq_spot
         now = now or datetime.now(NY)
-        if now.weekday() >= 5 or not (dtime(9, 30) <= now.time() <= dtime(16, 0)):
+        # From 09:31, not 09:30: in the first seconds the spot and option quotes are still the pre-open ones (Dec 17: the
+        # 09:30 row read 638.85 while QQQ opened near 651), which would feed a stale price into any replay of the opening bars.
+        if now.weekday() >= 5 or not (FIRST_ROW <= now.time() <= dtime(16, 0)):
             return
         spot = float(fetch_qqq_spot())
         atm = float(round(spot))

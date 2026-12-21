@@ -365,6 +365,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ORB_FILTER_B", "Live ORB: quiet-day filter (B)", G_ENGINE, "bool", "true",
             "On: live ORB trades only when yesterday's high-low range was smaller than the 10-day average range (a compressed "
             "day). Off: any day with a signal can trade, leaving the VWAP-slope and ADDQ gates as the only quality checks."),
+    Setting("TRADING_ORB_EMA9_CUT", "Live ORB: 9-EMA cut exit", G_ENGINE, "bool", "true",
+            "On: a live ORB position is sold when a 1-minute close lands beyond the 9-EMA against it, at any return. Off: it "
+            "is held to the structural stop (the far side of the opening range), the wide backstop, or the 15:45 force close."),
     Setting("TRADING_ORB_RANGE_MIN", "ORB: opening range (minutes)", G_ENGINE, "int", "15",
             "Length of the opening range the ORB signal breaks out of, in minutes (multiple of 5). 15 is the original; a "
             "60-session replay favoured 60 but with few trades.", "min", 5, 60),
@@ -757,6 +760,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_LIVE_WIDTH": ("qqq", 92, "Live ORB: spread width"),
     "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 91, "Live ORB: backstop stop"),
     "TRADING_ORB_FILTER_B": ("qqq", 104, "Live ORB: quiet-day filter (B)"),
+    "TRADING_ORB_EMA9_CUT": ("qqq", 105, "Live ORB: 9-EMA cut exit"),
     "TRADING_ORB_RANGE_MIN": ("qqq", 97, "ORB: opening range (minutes)"),
     "TRADING_ORB_ENTRY_END": ("qqq", 98, "ORB: signal window ends"),
     "TRADING_ORB_LIVE_LAST_ENTRY": ("qqq", 99, "Live ORB: last entry"),

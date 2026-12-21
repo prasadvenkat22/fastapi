@@ -1386,7 +1386,7 @@ def _orb_exit(position, band: dict, return_pct: float) -> "str | None":
     st = orb_live.load_state(datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d"))
     if st.get("stop") is not None and orb_live.structural_stop_hit(call, float(band["spot"]), float(st["stop"])):
         return "ORB_STOP"
-    if band.get("ema9") is not None and XR.ema9_cut(call, band["last_close"], band["ema9"], return_pct, -1e9):
+    if orb_live.ema9_cut_on() and band.get("ema9") is not None and XR.ema9_cut(call, band["last_close"], band["ema9"], return_pct, -1e9):
         return "ORB_EMA9_CUT"
     return None
 

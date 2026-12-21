@@ -67,3 +67,23 @@ def test_filter_b_can_be_switched_off(monkeypatch):
     assert L.candidate(now, enabled=True, preview_state=prev, live_state={}) is None
     monkeypatch.setenv("TRADING_ORB_FILTER_B", "false")
     assert L.candidate(now, enabled=True, preview_state=prev, live_state={})["call"] is True
+
+
+def test_ema9_cut_can_be_switched_off(monkeypatch):
+    from trading_engine import orb_live as L
+    monkeypatch.delenv("TRADING_ORB_EMA9_CUT", raising=False)
+    assert L.ema9_cut_on() is True
+    monkeypatch.setenv("TRADING_ORB_EMA9_CUT", "false")
+    assert L.ema9_cut_on() is False
+
+
+def test_orb_exit_skips_the_ema_cut_when_off(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from trading_engine import nodes as N, orb_live as L
+    monkeypatch.setattr(L, "load_state", lambda day: {})          # no structural stop level in play
+    pos = SimpleNamespace(strategy=N.BULL_CALL_SPREAD)
+    band = {"spot": 650.0, "last_close": 649.0, "ema9": 650.5}     # a 1-minute close under the 9-EMA: a call would be cut
+    monkeypatch.delenv("TRADING_ORB_EMA9_CUT", raising=False)
+    assert N._orb_exit(pos, band, 5.0) == "ORB_EMA9_CUT"
+    monkeypatch.setenv("TRADING_ORB_EMA9_CUT", "false")
+    assert N._orb_exit(pos, band, 5.0) is None

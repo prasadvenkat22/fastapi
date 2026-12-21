@@ -60,6 +60,7 @@ class Cfg:
     vws_cont: bool = False   # VWAP must also rise (fall) on EVERY bar of the vws_bars window, not just net over it
     adq_bars: int = 0        # ADDQ gate: net breadth must have moved WITH the trade by more than adq_min over this many bars (0 = off)
     adq_min: float = 0.0
+    hold: bool = False       # hold to the force close: no EMA9 trail/cut exit (the structural stop and the close remain)
     persist: int = 1         # bars in a row that must close beyond the range AND on the same side of VWAP before entry (1 = first close)
     be_r: float = 0.0        # move the stop to breakeven (entry underlying) at +be_r R (0 = off)
 
@@ -257,6 +258,8 @@ def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
                 return finish(i, val(c, when + timedelta(seconds=299)), "STAG")
         # trail: a 5-minute close beyond the 9 EMA against us (after the half is out, or always for trail-only)
         trail_on = cfg.scale == "trail" or (cfg.scale == "half15" and legs[0][1] is not None)
+        if cfg.hold:
+            trail_on = False
         if trail_on and ((c < g["ema9"].iloc[i]) if up else (c > g["ema9"].iloc[i])):
             return finish(i, val(c, when + timedelta(seconds=299)), "EMA9")
         if cfg.tstop and (when - g.index[e].to_pydatetime().replace(tzinfo=None)).total_seconds() / 60 >= cfg.tstop and best < 0.5 * risk:

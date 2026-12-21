@@ -48,6 +48,12 @@ def filter_b_on() -> bool:
     return os.getenv("TRADING_ORB_FILTER_B", "true").lower() == "true"
 
 
+def ema9_cut_on() -> bool:
+    """The 1-minute-close-beyond-9-EMA exit for a live ORB position. TRADING_ORB_EMA9_CUT=false holds to the structural
+    stop, the wide backstop and the 15:45 force close."""
+    return os.getenv("TRADING_ORB_EMA9_CUT", "true").lower() == "true"
+
+
 def max_debit() -> float:
     try:
         return float(os.getenv("TRADING_ORB_LIVE_MAX_DEBIT", "2.50"))

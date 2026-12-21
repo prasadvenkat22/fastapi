@@ -343,9 +343,18 @@ REGISTRY: tuple[Setting, ...] = (
             "The EMA9 cut only fires at or above this return. 0 = protect flat or winning trades; a negative value "
             "also cuts losers (the replay found that worse).", "%", -100, 100),
     Setting("TRADING_ORB_LIVE", "Live ORB (candidate D)", G_ENGINE, "bool", "false",
-            "Trade the opening-range breakout the preview scores: 1 contract, width-4 spread, filter B only, one try a day "
-            "until 11:00 ET, structural stop, 9-EMA cut. Needs live orders on and buying power for the spread. OFF by "
-            "default: the evidence is a formula-priced backtest with no proven direction edge."),
+            "OPENING-RANGE BREAKOUT. WHAT: mark QQQ's high and low for the opening range (ORB: opening range, 15 min by "
+            "default). SIGNAL: a completed 5-minute bar closes beyond the range AND on the same side of the session VWAP, "
+            "inside the signal window, on a day whose prior range was under its 10-day ATR (filter B). GATES (if set below): "
+            "the VWAP must have drifted WITH the trade over the last N bars (12 = a net-rising VWAP for an hour = sustained "
+            "institutional buying; falling for a put), and net breadth (ADDQ, advancers minus decliners) must have moved "
+            "with the trade over the last few bars; a missing breadth reading blocks the entry. TRADE: 1 contract, ATM "
+            "debit vertical, one try a day, until the last-entry time below. EXITS: the underlying trades back through the "
+            "far side of the opening range (structural stop), a 1-minute close beyond the 9-EMA against the trade, the "
+            "15:45 force close, and a wide backstop for a dead data feed. EVIDENCE: a 60-session formula-priced replay, not "
+            "yet confirmed on real quotes. With the gates on, 15-minute range, entries to 12:00: baseline -$0.47/day, "
+            "VWAP-slope alone +$8.83, plus ADDQ +$10.12, positive in both halves; the inverse trades about zero. Needs "
+            "live orders on and buying power for the spread."),
     Setting("TRADING_ORB_LIVE_MAX_DEBIT", "Live ORB: max spread price", G_ENGINE, "float", "2.5",
             "No live ORB entry if the width-4 spread asks more than this ($2.50 = $250 for one contract).", "$", 0.5, 4),
     Setting("TRADING_ORB_LIVE_WIDTH", "Live ORB: spread width", G_ENGINE, "float", "2",

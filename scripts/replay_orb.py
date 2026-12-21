@@ -55,6 +55,12 @@ class Cfg:
     cut: str = ""            # dynamic cut from entry: "vwap" / "ema9" / "sma20" = exit when a 5-minute close crosses it against us
     macro_skip: bool = False # skip FOMC and scheduled-release days in the repo's macro calendar
     rand_seed: int = 0       # >0: trade a RANDOM option side (seeded per day) at the same signal times (null for a search)
+    vws_bars: int = 0        # VWAP slope gate: VWAP must have moved WITH the trade by more than vws_min $ over this many 5-min bars (0 = off)
+    vws_min: float = 0.0
+    vws_cont: bool = False   # VWAP must also rise (fall) on EVERY bar of the vws_bars window, not just net over it
+    adq_bars: int = 0        # ADDQ gate: net breadth must have moved WITH the trade by more than adq_min over this many bars (0 = off)
+    adq_min: float = 0.0
+    persist: int = 1         # bars in a row that must close beyond the range AND on the same side of VWAP before entry (1 = first close)
     be_r: float = 0.0        # move the stop to breakeven (entry underlying) at +be_r R (0 = off)
 
 
@@ -72,6 +78,18 @@ def load() -> tuple:
     days = sorted(set(d.index.date))
     vix = R.load_vix(days)
     return d, days, vix
+
+
+BREADTH_T = BREADTH_V = None
+
+
+def _addq(ts, _unused):
+    """Latest net-breadth reading at the close of the 5-minute bar starting at ts (None when stale, > 3 min old)."""
+    if ts is None or BREADTH_T is None:
+        return None
+    t = ts.timestamp() + 300
+    k = int(np.searchsorted(BREADTH_T, t, side="right")) - 1
+    return float(BREADTH_V[k]) if k >= 0 and t - BREADTH_T[k] <= 180 else None
 
 
 def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
@@ -112,6 +130,7 @@ def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
                 return None
     t = g.index.tz_localize(None) if g.index.tz is None else g.index.tz_convert("America/New_York").tz_localize(None)
     sig = None
+    run_up = run_dn = 0
     for j in range(n_rng, len(g) - 1):
         if t[j].time() >= _t(cfg.entry_end):
             break
@@ -119,10 +138,29 @@ def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
         vok = cfg.vol <= 0 or (not np.isnan(g["vavg"].iloc[j]) and g["Volume"].iloc[j] >= cfg.vol * g["vavg"].iloc[j])
         if not vok:
             continue
-        if c > orh and c > vw:
+        up_ok = c > orh and c > vw
+        dn_ok = c < orl and c < vw
+        if (cfg.vws_bars or cfg.adq_bars) and (up_ok or dn_ok):
+            sgn = 1 if up_ok else -1
+            if cfg.vws_bars:
+                if j - cfg.vws_bars < 0 or sgn * (float(g["vwap"].iloc[j]) - float(g["vwap"].iloc[j - cfg.vws_bars])) <= cfg.vws_min:
+                    up_ok = dn_ok = False
+                elif cfg.vws_cont and (sgn * np.diff(g["vwap"].iloc[j - cfg.vws_bars:j + 1].to_numpy(float)) < 0).any():
+                    up_ok = dn_ok = False
+            if (up_ok or dn_ok) and cfg.adq_bars:
+                a_now, a_then = _addq(g.index[j], 0), _addq(g.index[j - cfg.adq_bars] if j - cfg.adq_bars >= 0 else None, 0)
+                if a_now is None or a_then is None or sgn * (a_now - a_then) <= cfg.adq_min:
+                    up_ok = dn_ok = False
+        if up_ok:
+            run_up, run_dn = run_up + 1, 0
+        elif dn_ok:
+            run_up, run_dn = 0, run_dn + 1
+        else:
+            run_up = run_dn = 0
+        if run_up >= max(cfg.persist, 1):
             sig = (j, True)
             break
-        if c < orl and c < vw:
+        if run_dn >= max(cfg.persist, 1):
             sig = (j, False)
             break
     if sig is None:

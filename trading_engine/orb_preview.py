@@ -61,6 +61,26 @@ def _range_bars() -> int:
 RANGE_BARS = _range_bars()
 ENTRY_END = _env_time("TRADING_ORB_ENTRY_END", "10:45")
 FORCE = dtime(15, 45)
+
+
+def _env_num(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
+# Optional entry gates, OFF by default (0 = off). Both need the move to be WITH the trade, measured in 5-minute bars:
+#   VWAP slope: session VWAP now minus VWAP VWAP_SLOPE_BARS bars ago, in the trade's direction, must exceed VWAP_SLOPE_MIN ($).
+#               12 bars = 1 hour of net-rising VWAP for a call (falling for a put): sustained institutional buying/selling.
+#   ADDQ:       net breadth (trading_breadth_readings.net_ratio) now minus ADDQ_BARS bars ago, in the trade's direction,
+#               must exceed ADDQ_MIN. A missing/stale reading blocks the entry (never trade on a guess).
+# 60-session replay (scripts/replay_orb.py): 15-min range, entries to 12:00: baseline -0.47 $/day, VWAP 12 alone +8.83,
+# VWAP 12 + ADDQ 3 +10.12, positive in both halves; the inverted trades about zero.
+VWAP_SLOPE_BARS = int(_env_num("TRADING_ORB_VWAP_SLOPE_BARS", 0))
+VWAP_SLOPE_MIN = _env_num("TRADING_ORB_VWAP_SLOPE_MIN", 0.0)
+ADDQ_BARS = int(_env_num("TRADING_ORB_ADDQ_BARS", 0))
+ADDQ_MIN = _env_num("TRADING_ORB_ADDQ_MIN", 0.0)
 WIDTH_LO, WIDTH_HI = 0.20, 0.55   # filter C, as a multiple of the 14-day ATR
 HALF_R = 1.5
 
@@ -103,7 +123,30 @@ def _t(b: dict) -> datetime:
     return datetime.strptime(b["time"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")
 
 
-def step(bars: list, ctx: "dict | None", state: dict) -> tuple:
+def _gates(bars: list, vw: list, j: int, up: bool, addq) -> "tuple[bool, dict]":
+    """(passes, evidence) for the optional VWAP-slope and ADDQ gates at bar j, for a call (up) or put. Pure."""
+    sgn = 1.0 if up else -1.0
+    ev: dict = {}
+    if VWAP_SLOPE_BARS > 0:
+        if j - VWAP_SLOPE_BARS < 0:
+            return False, ev
+        ev["vwap_slope"] = round(sgn * (vw[j] - vw[j - VWAP_SLOPE_BARS]), 4)
+        if ev["vwap_slope"] <= VWAP_SLOPE_MIN:
+            return False, ev
+    if ADDQ_BARS > 0:
+        if addq is None or j - ADDQ_BARS < 0:
+            return False, ev
+        close = lambda k: _t(bars[k]) + timedelta(minutes=5)
+        now_v, then_v = addq(close(j)), addq(close(j - ADDQ_BARS))
+        if now_v is None or then_v is None:
+            return False, ev
+        ev["addq_change"] = round(sgn * (now_v - then_v), 4)
+        if ev["addq_change"] <= ADDQ_MIN:
+            return False, ev
+    return True, ev
+
+
+def step(bars: list, ctx: "dict | None", state: dict, addq=None) -> tuple:
     """Pure core. `bars` are COMPLETED 5-minute bars of one session (dicts: time, open, high, low, close, volume).
     Returns (state, events). state carries: day, orh, orl, signal (dict or None), half_done, closed, seen."""
     events = []
@@ -123,6 +166,11 @@ def step(bars: list, ctx: "dict | None", state: dict) -> tuple:
                 continue
             up = b["close"] > orh and b["close"] > vw[j]
             dn = b["close"] < orl and b["close"] < vw[j]
+            gate_ev: dict = {}
+            if (up or dn) and (VWAP_SLOPE_BARS > 0 or ADDQ_BARS > 0):
+                ok, gate_ev = _gates(bars, vw, j, up, addq)
+                if not ok:
+                    up = dn = False
             if up or dn:
                 width = orh - orl
                 ratio = width / ctx["atr14"] if ctx and ctx.get("atr14") else None
@@ -135,7 +183,7 @@ def step(bars: list, ctx: "dict | None", state: dict) -> tuple:
                                "stop_level": stop, "risk_underlying": round(sig["risk"], 3),
                                "or_width_over_atr14": None if ratio is None else round(ratio, 3),
                                "filter_C_width": None if ratio is None else WIDTH_LO <= ratio <= WIDTH_HI,
-                               "filter_B_prior_lt_atr10": None if not ctx else ctx["prior_range"] < ctx["atr10"]})
+                               "filter_B_prior_lt_atr10": None if not ctx else ctx["prior_range"] < ctx["atr10"], **gate_ev})
             state["seen"] = j + 1
             continue
         state["seen"] = j + 1
@@ -258,6 +306,32 @@ def _append(row: dict) -> None:
         fh.write(json.dumps(row) + "\n")
 
 
+def _addq_provider(now: datetime):
+    """addq(naive NY datetime) -> latest net breadth reading at or before it (None if none within 3 minutes). None on any failure."""
+    try:
+        import bisect
+        from config.db_pgrs import SessionLocal
+        from models_pgdb.trading_models import BreadthReading as BR
+        midnight = now.astimezone(NY).replace(hour=0, minute=0, second=0, microsecond=0) if now.tzinfo else now.replace(
+            hour=0, minute=0, second=0, microsecond=0, tzinfo=NY)
+        db = SessionLocal()
+        try:
+            rows = db.query(BR.recorded_at, BR.net_ratio).filter(BR.recorded_at >= midnight).order_by(BR.recorded_at).all()
+        finally:
+            db.close()
+        ts = [r[0].timestamp() for r in rows]
+        vals = [float(r[1]) for r in rows]
+
+        def addq(dt: datetime):
+            t = (dt.replace(tzinfo=NY) if dt.tzinfo is None else dt).timestamp()
+            k = bisect.bisect_right(ts, t) - 1
+            return vals[k] if k >= 0 and t - ts[k] <= 180 else None
+        return addq
+    except Exception:
+        logger.debug("ORB preview: breadth readings unavailable.", exc_info=True)
+        return None
+
+
 def observe(now: "datetime | None" = None) -> None:
     """Called once a cycle. Cheap unless a new 5-minute bar has completed. Never raises."""
     if not ENABLED:
@@ -276,7 +350,7 @@ def observe(now: "datetime | None" = None) -> None:
         state["fetched_bars"] = done
         if "ctx" not in state:
             state["ctx"] = _daily(now)
-        state, events = step(bars, state.get("ctx"), state)
+        state, events = step(bars, state.get("ctx"), state, _addq_provider(now) if ADDQ_BARS > 0 else None)
         if "orh" in state and not state.get("session_logged"):
             # one row a day, so sessions WITHOUT a breakout still count in the scorecard's denominator
             state["session_logged"] = True

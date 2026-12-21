@@ -1,0 +1,58 @@
+"""ORB optional entry gates: net-rising VWAP over N bars and ADDQ moving with the trade. Pure, no network."""
+from datetime import datetime, timedelta
+
+from trading_engine import orb_preview as O
+
+
+def _bars(closes, start="2026-12-21 09:30:00"):
+    t0 = datetime.strptime(start, "%Y-%m-%d %H:%M:%S")
+    out = []
+    for i, c in enumerate(closes):
+        out.append({"time": (t0 + timedelta(minutes=5 * i)).strftime("%Y-%m-%dT%H:%M:%S"),
+                    "open": c, "high": c + 0.1, "low": c - 0.1, "close": c, "volume": 1000})
+    return out
+
+
+def _run(closes, monkeypatch, vbars=0, abars=0, addq=None):
+    monkeypatch.setattr(O, "VWAP_SLOPE_BARS", vbars)
+    monkeypatch.setattr(O, "ADDQ_BARS", abars)
+    monkeypatch.setattr(O, "ENTRY_END", datetime.strptime("12:00", "%H:%M").time())
+    return O.step(_bars(closes), None, {"day": "2026-12-21"}, addq)
+
+
+# flat opening range ~100, then a rise: the breakout bar is index 10 (09:30 + 50 min)
+RISING = [100.0] * 3 + [100.2, 100.4, 100.6, 100.8, 101.0, 101.2, 101.4, 101.6, 101.8]
+FLAT_THEN_SPIKE = [100.0] * 11 + [101.5]
+
+
+def test_gates_off_by_default_signals_on_first_breakout(monkeypatch):
+    st, ev = _run(RISING, monkeypatch)
+    assert st.get("signalled") and ev[0]["kind"] == "signal" and ev[0]["side"] == "CALL"
+
+
+def test_vwap_slope_blocks_a_spike_after_a_flat_vwap(monkeypatch):
+    monkeypatch.setattr(O, "VWAP_SLOPE_MIN", 0.30)
+    st, ev = _run(FLAT_THEN_SPIKE, monkeypatch, vbars=6)
+    assert not st.get("signalled")                      # VWAP moved ~$0.12 over 6 bars, under the $0.30 minimum
+
+
+def test_vwap_slope_allows_a_steady_rise(monkeypatch):
+    st, ev = _run(RISING, monkeypatch, vbars=6)
+    assert st.get("signalled") and ev[0]["vwap_slope"] > 0
+
+
+def test_addq_missing_blocks(monkeypatch):
+    st, _ = _run(RISING, monkeypatch, abars=3, addq=None)
+    assert not st.get("signalled")
+    st, _ = _run(RISING, monkeypatch, abars=3, addq=lambda dt: None)
+    assert not st.get("signalled")
+
+
+def test_addq_must_move_with_the_trade(monkeypatch):
+    base = datetime.strptime("2026-12-21 09:30", "%Y-%m-%d %H:%M")
+    rising = lambda dt: (dt - base).total_seconds() / 3000.0       # breadth improving
+    falling = lambda dt: -(dt - base).total_seconds() / 3000.0
+    st, ev = _run(RISING, monkeypatch, abars=3, addq=rising)
+    assert st.get("signalled") and ev[0]["addq_change"] > 0
+    st, _ = _run(RISING, monkeypatch, abars=3, addq=falling)
+    assert not st.get("signalled")                                  # call, but breadth falling

@@ -10,6 +10,9 @@ import sys
 
 import pytest
 
+# Tests run on code defaults, never on this machine's trading_overrides.env (which may mirror production).
+os.environ["TRADING_OVERRIDES_PATH"] = os.path.join(os.path.dirname(__file__), "no_overrides.env")
+
 # Repo root on sys.path so tests can import the application modules.
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 

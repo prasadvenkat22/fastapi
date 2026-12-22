@@ -342,27 +342,18 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ENGINE_EMA9_CUT_MIN_PCT", "EMA9 cut: minimum return", G_ENGINE, "float", "0",
             "The EMA9 cut only fires at or above this return. 0 = protect flat or winning trades; a negative value "
             "also cuts losers (the replay found that worse).", "%", -100, 100),
-    Setting("TRADING_ORB_LIVE", "Live ORB (candidate D)", G_ENGINE, "bool", "false",
-            "OPENING-RANGE BREAKOUT. The only model that can place a trade right now (band touch, PDHL and the stock books "
-            "are off). AS RUN SINCE 2026-12-21 (trend filter added 2026-12-22). SIGNAL: QQQ's high and low for the first 15 minutes set the range; a "
-            "completed 5-minute bar must close beyond it AND on the same side of the session VWAP. GATES (on): the VWAP must "
-            "have moved WITH the trade over the last hour (12 five-minute bars: rising for a call, falling for a put = "
-            "sustained institutional buying or selling), and net breadth (ADDQ, advancers minus decliners) must have moved "
-            "with the trade over the last 15 minutes; a missing breadth reading blocks the entry. Entries run until 12:00 ET. "
-            "DAILY TREND FILTER (on since 2026-12-22): a call needs yesterday's close above its 10-day average close and a put needs it at or below, so ORB never shorts a rising market or buys a falling one. The old quiet-day filter (B) is OFF. TRADE: 1 contract, ATM debit vertical, $2 wide, one try a day, skipped if "
-            "the spread asks more than the cap or the account lacks the buying power (about $100 free). EXIT: held until the "
-            "underlying trades back through the far side of the opening range (structural stop), a wide -60% backstop for a "
-            "dead data feed, or the 15:45 force close; the 9-EMA cut is OFF. EVIDENCE: 60-session replay on modelled prices "
-            "+$10.77/day (46 trades, positive in both halves, worst day -$91). On real quotes, Dec 14-18: -$5.30 with the EMA9 "
-            "cut, +$173.70 holding to the close (5 trades, one unusually trending week). Not yet proven on real money. Each "
-            "part has its own switch below (trend filter, filter B, 9-EMA cut, VWAP and ADDQ gates, range, window). Needs live orders on."),
-    Setting("TRADING_ORB_LIVE_MAX_DEBIT", "Live ORB: max spread price", G_ENGINE, "float", "2.5",
-            "No live ORB entry if the width-4 spread asks more than this ($2.50 = $250 for one contract).", "$", 0.5, 4),
-    Setting("TRADING_ORB_LIVE_WIDTH", "Live ORB: spread width", G_ENGINE, "float", "2",
-            "Dollar width of the live ORB spread. 2 is the baseline; 4 is the pre-registered candidate D (about twice the "
-            "price and leverage, about $200-250 per contract).", "$", 1, 5),
-    Setting("TRADING_ORB_LIVE_BACKSTOP_PCT", "Live ORB: backstop stop", G_ENGINE, "float", "-60",
-            "A wide percentage stop for a dead data feed. The real stop is the far side of the opening range.", "%", -100, -10),
+    Setting("TRADING_ORB_LIVE", "Live ORB (replaced, off)", G_ENGINE, "bool", "false",
+            "The earlier opening-range breakout model, replaced by the 9-EMA pullback on 2026-12-22. Not used while "
+            "the pullback switch is on. SIGNAL: a 5-minute close beyond the opening range on the same side of VWAP, "
+            "subject to the ORB rows below. To go back, turn the pullback off and this on."),
+    Setting("TRADING_ORB_LIVE_MAX_DEBIT", "Live model: max spread price", G_ENGINE, "float", "2.5",
+            "No live entry if the spread asks more than this ($2.50 = $250 for one contract). Applies to the pullback "
+            "and ORB.", "$", 0.5, 4),
+    Setting("TRADING_ORB_LIVE_WIDTH", "Live model: spread width", G_ENGINE, "float", "2",
+            "Dollar width of the live debit spread. Applies to the pullback and ORB. The pullback replay used 2.", "$", 1, 5),
+    Setting("TRADING_ORB_LIVE_BACKSTOP_PCT", "Live model: stop loss", G_ENGINE, "float", "-60",
+            "Sells when the spread has lost this much. The pullback model's only stop (with the force close); for ORB "
+            "it backs up the range stop. Checked each cycle, so a fast move can fill worse.", "%", -100, -10),
     Setting("TRADING_ORB_FILTER_B", "Live ORB: quiet-day filter (B)", G_ENGINE, "bool", "true",
             "On: live ORB trades only when yesterday's high-low range was smaller than the 10-day average range (a compressed "
             "day). Off: any day with a signal can trade, leaving the VWAP-slope and ADDQ gates as the only quality checks."),
@@ -378,8 +369,8 @@ REGISTRY: tuple[Setting, ...] = (
             "60-session replay favoured 60 but with few trades.", "min", 5, 60),
     Setting("TRADING_ORB_ENTRY_END", "ORB: signal window ends (ET)", G_ENGINE, "time", "10:45",
             "No new ORB signal from this time (shared by the preview scorecard and live ORB)."),
-    Setting("TRADING_ORB_LIVE_LAST_ENTRY", "Live ORB: last entry (ET)", G_ENGINE, "time", "11:00",
-            "Live ORB places no new trade from this time. Keep it at or after the signal window end."),
+    Setting("TRADING_ORB_LIVE_LAST_ENTRY", "Live model: last entry (ET)", G_ENGINE, "time", "11:00",
+            "No new live entry from this time. Applies to the pullback and ORB."),
     Setting("TRADING_ORB_VWAP_SLOPE_BARS", "ORB: VWAP slope gate (5-min bars)", G_ENGINE, "int", "0",
             "0 = off. Otherwise the session VWAP must have moved WITH the trade (up for a call, down for a put) by more than "
             "the size below over this many 5-minute bars. 12 = a net-rising VWAP for an hour.", "bars", 0, 48),
@@ -393,11 +384,14 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ORB_ADDQ_LEVEL", "ORB: ADDQ above/below zero", G_ENGINE, "bool", "false",
             "On: a call needs net breadth (advancers - decliners) above zero at the signal bar, a put needs it below zero. "
             "A missing breadth reading blocks the entry."),
-    Setting("TRADING_PULLBACK9_LIVE", "Live 9-EMA pullback (replaces ORB)", G_ENGINE, "bool", "false",
-            "Price above VWAP with a rising 20 SMA, a pullback to the 9 EMA, then a 5-minute close back above it (mirrored "
-            "for puts), from 10:00 to the live last-entry time. 1 contract, one try a day, no breadth filter. Exits: the "
-            "live ORB backstop stop and the 15:45 force close. While on, the ORB signal and its filters are not used. "
-            "Thin evidence: 60 sessions on modelled prices."),
+    Setting("TRADING_PULLBACK9_LIVE", "Live 9-EMA pullback (current model)", G_ENGINE, "bool", "false",
+            "THE LIVE QQQ MODEL since 2026-12-22 (replaced ORB). 5-minute bars. CALL: price above the session VWAP "
+            "and the 20 SMA higher than 15 minutes ago; a bar dips to the 9 EMA while staying above VWAP; then a bar "
+            "closes back above the 9 EMA with the 9 EMA above the 20 SMA. PUT: the mirror. No ADDQ/breadth filter. "
+            "Entries from 10:00 ET to the last-entry time, one try a day, 1 contract ATM debit vertical. EXIT: the "
+            "stop loss below or the 15:45 force close; no take profit. EVIDENCE IS THIN: 60-session replay on "
+            "modelled prices, 59 trades, +$13.43 a day at a 20% stop, about 1 trade in 4 won, best of 24 versions "
+            "tried. Needs live orders on."),
     Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
             "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
             "no older than 10 minutes, an underlying stop of 0.20 x the 10-day ATR from the signal close, held to the force "
@@ -768,26 +762,26 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ENGINE_PROFIT_LOCK_ARM_PCT": ("qqq", 72, "Profit lock: arms at"),
     "TRADING_ENGINE_PROFIT_LOCK_PCT": ("qqq", 73, "Profit lock: sell if back to"),
     "TRADING_ENGINE_EMA9_CUT": ("qqq", 87, "EMA9 cut exit"),
-    "TRADING_ORB_LIVE": ("qqq", 89, "Live ORB (candidate D)"),
-    "TRADING_ORB_LIVE_MAX_DEBIT": ("qqq", 90, "Live ORB: max spread price"),
-    "TRADING_ORB_LIVE_WIDTH": ("qqq", 92, "Live ORB: spread width"),
-    "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 91, "Live ORB: backstop stop"),
-    "TRADING_ORB_FILTER_B": ("qqq", 104, "Live ORB: quiet-day filter (B)"),
-    "TRADING_ORB_EMA9_CUT": ("qqq", 105, "Live ORB: 9-EMA cut exit"),
-    "TRADING_ORB_TREND_FILTER": ("qqq", 106, "Live ORB: trade with daily trend"),
-    "TRADING_ORB_RANGE_MIN": ("qqq", 97, "ORB: opening range (minutes)"),
-    "TRADING_ORB_ENTRY_END": ("qqq", 98, "ORB: signal window ends"),
-    "TRADING_ORB_LIVE_LAST_ENTRY": ("qqq", 99, "Live ORB: last entry"),
-    "TRADING_ORB_VWAP_SLOPE_BARS": ("qqq", 100, "ORB: VWAP slope gate"),
-    "TRADING_ORB_VWAP_SLOPE_MIN": ("qqq", 101, "ORB: VWAP slope gate size"),
-    "TRADING_ORB_ADDQ_BARS": ("qqq", 102, "ORB: ADDQ gate"),
-    "TRADING_ORB_ADDQ_LEVEL": ("qqq", 107, "ORB: ADDQ above/below zero"),
-    "TRADING_ORB_ADDQ_MIN": ("qqq", 103, "ORB: ADDQ gate size"),
-    "TRADING_PULLBACK9_LIVE": ("qqq", 108, "Live 9-EMA pullback"),
-    "TRADING_PDHL_LIVE": ("qqq", 93, "Live PDHL (prior-day high/low)"),
-    "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 94, "Live PDHL: max spread price"),
-    "TRADING_PDHL_LIVE_WIDTH": ("qqq", 96, "Live PDHL: spread width"),
-    "TRADING_PDHL_LIVE_BACKSTOP_PCT": ("qqq", 95, "Live PDHL: backstop stop"),
+    "TRADING_ORB_LIVE": ("qqq", 90, "Live ORB (replaced, off)"),
+    "TRADING_ORB_LIVE_MAX_DEBIT": ("qqq", 91, "Live model: max spread price"),
+    "TRADING_ORB_LIVE_WIDTH": ("qqq", 93, "Live model: spread width"),
+    "TRADING_ORB_LIVE_BACKSTOP_PCT": ("qqq", 92, "Live model: stop loss"),
+    "TRADING_ORB_FILTER_B": ("qqq", 105, "Live ORB: quiet-day filter (B)"),
+    "TRADING_ORB_EMA9_CUT": ("qqq", 106, "Live ORB: 9-EMA cut exit"),
+    "TRADING_ORB_TREND_FILTER": ("qqq", 107, "Live ORB: trade with daily trend"),
+    "TRADING_ORB_RANGE_MIN": ("qqq", 98, "ORB: opening range (minutes)"),
+    "TRADING_ORB_ENTRY_END": ("qqq", 99, "ORB: signal window ends"),
+    "TRADING_ORB_LIVE_LAST_ENTRY": ("qqq", 100, "Live model: last entry (ET)"),
+    "TRADING_ORB_VWAP_SLOPE_BARS": ("qqq", 101, "ORB: VWAP slope gate"),
+    "TRADING_ORB_VWAP_SLOPE_MIN": ("qqq", 102, "ORB: VWAP slope gate size"),
+    "TRADING_ORB_ADDQ_BARS": ("qqq", 103, "ORB: ADDQ gate"),
+    "TRADING_ORB_ADDQ_LEVEL": ("qqq", 108, "ORB: ADDQ above/below zero"),
+    "TRADING_ORB_ADDQ_MIN": ("qqq", 104, "ORB: ADDQ gate size"),
+    "TRADING_PULLBACK9_LIVE": ("qqq", 89, "Live 9-EMA pullback (current model)"),
+    "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),
+    "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 95, "Live PDHL: max spread price"),
+    "TRADING_PDHL_LIVE_WIDTH": ("qqq", 97, "Live PDHL: spread width"),
+    "TRADING_PDHL_LIVE_BACKSTOP_PCT": ("qqq", 96, "Live PDHL: backstop stop"),
     "TRADING_ENGINE_EMA9_CUT_MIN_PCT": ("qqq", 88, "EMA9 cut: minimum return"),
     "TRADING_ORPHAN_PROFIT_LOCK_ARM_PCT": ("s0", 72, "Profit lock: arms at"),
     "TRADING_ORPHAN_PROFIT_LOCK_PCT": ("s0", 73, "Profit books at (sells if back to)"),

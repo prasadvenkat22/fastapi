@@ -53,3 +53,12 @@ def test_no_structural_or_ema_exit(monkeypatch):
     monkeypatch.setenv("TRADING_ORB_EMA9_CUT", "true")
     pos = SimpleNamespace(strategy=N.BULL_CALL_SPREAD, playbook=P.PLAYBOOK)
     assert N._orb_exit(pos, {"spot": 650.0, "last_close": 649.0, "ema9": 650.5}, -5.0) is None
+
+
+def test_take_profit_only_for_pullback_positions_and_off_by_default(monkeypatch):
+    monkeypatch.delenv("TRADING_PULLBACK9_TAKE_PROFIT_PCT", raising=False)
+    assert not P.take_profit_hit(P.PLAYBOOK, 90.0)
+    monkeypatch.setenv("TRADING_PULLBACK9_TAKE_PROFIT_PCT", "40")
+    assert P.take_profit_hit(P.PLAYBOOK, 40.0)
+    assert not P.take_profit_hit(P.PLAYBOOK, 39.9)
+    assert not P.take_profit_hit("ORB_D:BREAKOUT", 90.0)

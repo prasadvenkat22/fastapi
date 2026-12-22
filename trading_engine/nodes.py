@@ -22,7 +22,7 @@ from .equity import (MAX_CONSECUTIVE_LOSSES, blocked_direction, consecutive_loss
                      current_equity, entry_cap_reached, win_pause_active, midday_pause_active)
 from . import playbook as PB
 from . import exit_rules as XR
-from . import orb_live
+from . import orb_live, pullback9
 from . import pdhl_live
 from .playbook import strikes_for, thresholds_for, window_for, window_for_direction
 from .broker import (
@@ -1547,6 +1547,10 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
         if force_close:
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "FORCE_CLOSE"
+        elif pullback9.take_profit_hit(getattr(position, "playbook", ""), return_pct):
+            logger.info("Pullback take-profit: %s at %+.1f%% — booking.", position.strategy, return_pct)
+            broker.sell_all(position.underlying)
+            action, exit_reason = "SELL_ALL", "TAKE_PROFIT"
         elif orb_pos and band and _orb_exit(position, band, return_pct) is not None:
             exit_reason = _orb_exit(position, band, return_pct)
             logger.info("ORB exit [%s]: %s at %+.1f%% (QQQ %.2f, 9-EMA %s) — booking.", exit_reason,

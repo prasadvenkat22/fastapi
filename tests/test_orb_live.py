@@ -133,3 +133,11 @@ def test_entry_is_refused_above_the_price_cap_or_with_a_position_open(monkeypatc
     assert nodes._orb_entry(broker, NOW, False, False) is None                         # $2.80 > the $2.50 cap
     busy = MockBrokerClient(position=_orb_pos(2.0), available_cash=500)
     assert nodes._orb_entry(busy, NOW, False, False) is None                           # never opens over a position
+
+
+def test_pullback_position_is_sold_at_its_take_profit(monkeypatch, tmp_path):
+    from trading_engine import pullback9
+    monkeypatch.setattr(OL, "PLAYBOOK", pullback9.PLAYBOOK)          # _orb_pos builds the position with this playbook
+    monkeypatch.setenv("TRADING_PULLBACK9_TAKE_PROFIT_PCT", "40")
+    assert _manage(monkeypatch, tmp_path, 2.90, BAND_OK).get("exit_reason") == "TAKE_PROFIT"      # +45% on a 2.00 debit
+    assert not _manage(monkeypatch, tmp_path, 2.60, BAND_OK).get("exit_reason")                   # +30%: held

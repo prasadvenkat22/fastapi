@@ -8,7 +8,7 @@ Each fresh pullback is a new signal, calls and puts, one position at a time. No 
 
 EVIDENCE, THIN. 60-session replay on modelled prices (2026-12-22), 20% stop, entries to 15:30: 59 trades, +$13.43 a day,
 about 1 in 4 win. It was the best of 24 versions on one sample. Going live is the owner's call.
-Exits are the engine's: the TRADING_ORB_LIVE_BACKSTOP_PCT stop and the force close. No structural stop, no EMA cut.
+Exits: the TRADING_PULLBACK9_TAKE_PROFIT_PCT target, the TRADING_ORB_LIVE_BACKSTOP_PCT stop and the force close. No structural stop, no EMA cut.
 """
 from __future__ import annotations
 
@@ -63,6 +63,15 @@ def signals(bars: list, day: str, last_entry: dtime):
                 armed[up] = False                     # the next signal needs a new pullback
                 yield {"call": up, "stop": None, "entry_spot": c, "bar": b["time"], "day": day, "closed": closed}
                 break
+
+
+def take_profit_hit(playbook: "str | None", return_pct: float) -> bool:
+    """A pullback position at or above TRADING_PULLBACK9_TAKE_PROFIT_PCT. 0 = no take profit."""
+    try:
+        target = float(os.getenv("TRADING_PULLBACK9_TAKE_PROFIT_PCT", "0"))
+    except ValueError:
+        return False
+    return target > 0 and (playbook or "").startswith("PULLBACK9") and return_pct >= target
 
 
 def max_trades() -> int:

@@ -388,10 +388,13 @@ REGISTRY: tuple[Setting, ...] = (
             "THE LIVE QQQ MODEL since 2026-12-22 (replaced ORB). 5-minute bars. CALL: price above the session VWAP "
             "and the 20 SMA higher than 15 minutes ago; a bar dips to the 9 EMA while staying above VWAP; then a bar "
             "closes back above the 9 EMA with the 9 EMA above the 20 SMA. PUT: the mirror. No ADDQ/breadth filter. "
-            "Entries from 10:00 ET to the last-entry time, one try a day, 1 contract ATM debit vertical. EXIT: the "
+            "Entries from 10:00 ET to the last-entry time, one position at a time (see trades per day), 1 contract ATM debit vertical. EXIT: the "
             "stop loss below or the 15:45 force close; no take profit. EVIDENCE IS THIN: 60-session replay on "
             "modelled prices, 59 trades, +$13.43 a day at a 20% stop, about 1 trade in 4 won, best of 24 versions "
             "tried. Needs live orders on."),
+    Setting("TRADING_PULLBACK9_MAX_TRADES", "Live model: trades per day", G_ENGINE, "int", "1",
+            "Most entries the 9-EMA pullback may make in a day, calls and puts together, one position at a time. Each needs "
+            "a new pullback. 0 = no limit.", "", 0, 50),
     Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
             "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
             "no older than 10 minutes, an underlying stop of 0.20 x the 10-day ATR from the signal close, held to the force "
@@ -778,6 +781,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_ADDQ_LEVEL": ("qqq", 108, "ORB: ADDQ above/below zero"),
     "TRADING_ORB_ADDQ_MIN": ("qqq", 104, "ORB: ADDQ gate size"),
     "TRADING_PULLBACK9_LIVE": ("qqq", 89, "Live 9-EMA pullback (current model)"),
+    "TRADING_PULLBACK9_MAX_TRADES": ("qqq", 110, "Live model: trades per day"),
     "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 95, "Live PDHL: max spread price"),
     "TRADING_PDHL_LIVE_WIDTH": ("qqq", 97, "Live PDHL: spread width"),

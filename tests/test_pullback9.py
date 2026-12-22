@@ -17,14 +17,15 @@ BARS = _session("2026-12-21", [99.0] * 30) + _session("2026-12-22", UP, lows={14
 
 
 def test_call_on_a_pullback_reclaim_and_none_without_the_pullback():
-    s = P.first_signal(BARS, "2026-12-22", END)
+    s = next(P.signals(BARS, "2026-12-22", END))
     assert s["call"] is True and s["bar"].endswith("10:40:00") and s["stop"] is None
-    assert P.first_signal(_session("2026-12-21", [99.0] * 30) + _session("2026-12-22", UP), "2026-12-22", END) is None
+    flat = _session("2026-12-21", [99.0] * 30) + _session("2026-12-22", UP)
+    assert next(P.signals(flat, "2026-12-22", END), None) is None
 
 
 def test_put_is_the_mirror():
     flip = [dict(b, close=200 - b["close"], high=200 - b["low"], low=200 - b["high"]) for b in BARS]
-    assert P.first_signal(flip, "2026-12-22", END)["call"] is False
+    assert next(P.signals(flip, "2026-12-22", END))["call"] is False
 
 
 def test_only_a_fresh_signal_is_tradable():
@@ -33,12 +34,15 @@ def test_only_a_fresh_signal_is_tradable():
     assert P.candidate(datetime(2026, 12, 22, 10, 46), dtime(10, 40), BARS) is None
 
 
-def test_it_replaces_orb_and_keeps_one_attempt_a_day(monkeypatch):
+def test_it_replaces_orb_and_honours_the_daily_cap(monkeypatch):
     monkeypatch.setattr(P, "_bars", lambda now: BARS)
     monkeypatch.setenv("TRADING_PULLBACK9_LIVE", "true")
     now = datetime(2026, 12, 22, 10, 46)
     assert L.candidate(now, enabled=False, live_state={})["playbook"] == P.PLAYBOOK
-    assert L.candidate(now, live_state={"attempted": True}) is None
+    assert L.candidate(now, live_state={"count": 1}) is None                       # default cap is one
+    monkeypatch.setenv("TRADING_PULLBACK9_MAX_TRADES", "0")                          # no limit
+    assert L.candidate(now, live_state={"count": 9, "bar": "2026-12-22T10:00:00"}) is not None
+    assert L.candidate(now, live_state={"count": 1, "bar": "2026-12-22T10:40:00"}) is None   # never the same signal twice
     assert L.is_orb_position(P.PLAYBOOK)
 
 

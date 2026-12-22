@@ -1402,7 +1402,7 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
         if cand is None:
             return None
         live = orb_live.load_state(cand["day"])
-        live.update(attempted=True, call=cand["call"], stop=cand["stop"], entry_spot=cand["entry_spot"], bar=cand["bar"])
+        live.update(attempted=True, count=live.get("count", 0) + 1, call=cand["call"], stop=cand["stop"], entry_spot=cand["entry_spot"], bar=cand["bar"])
         orb_live.save_state(live)                       # one attempt a day, even if sizing refuses it
         eq = current_equity(POSITION_BUDGET)
         if eq.halted:

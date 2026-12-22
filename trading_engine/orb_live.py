@@ -105,9 +105,11 @@ def candidate(now: datetime, enabled: "bool | None" = None, preview_state: "dict
     filters apply), otherwise the ORB signal."""
     if pullback9.enabled():
         day = now.strftime("%Y-%m-%d")
-        if (live_state if live_state is not None else load_state(day)).get("attempted"):
+        st = live_state if live_state is not None else load_state(day)
+        cap = pullback9.max_trades()
+        if cap > 0 and st.get("count", 0) >= cap:
             return None
-        sig = pullback9.candidate(now, LAST_ENTRY)
+        sig = pullback9.candidate(now, LAST_ENTRY, after=st.get("bar"))
         return None if sig is None else dict(sig, playbook=pullback9.PLAYBOOK)
     if not (ENABLED if enabled is None else enabled):
         return None

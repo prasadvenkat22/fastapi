@@ -4,7 +4,7 @@ RULES, on completed 5-minute QQQ bars (mirrored for a put):
   bias     close above the session VWAP, and the 20 SMA higher than 3 bars ago
   pullback a bar's low touches the 9 EMA while staying above VWAP (losing the bias or VWAP starts over)
   trigger  a close back above the 9 EMA, with the 9 EMA above the 20 SMA, from 10:00 on
-One signal a day: the first. No ADDQ / breadth filter. 9 EMA and 20 SMA run continuously across sessions.
+Each fresh pullback is a new signal, calls and puts, one position at a time. No ADDQ / breadth filter. 9 EMA and 20 SMA run continuously across sessions.
 
 EVIDENCE, THIN. 60-session replay on modelled prices (2026-12-22), 20% stop, entries to 15:30: 59 trades, +$13.43 a day,
 about 1 in 4 win. It was the best of 24 versions on one sample. Going live is the owner's call.
@@ -31,8 +31,8 @@ def _t(bar: dict) -> datetime:
     return datetime.strptime(bar["time"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")
 
 
-def first_signal(bars: list, day: str, last_entry: dtime) -> "dict | None":
-    """The day's first signal, or None. `bars`: completed 5-minute bars, oldest first, with earlier sessions for warm-up."""
+def signals(bars: list, day: str, last_entry: dtime):
+    """Every signal of the day, oldest first. `bars`: completed 5-minute bars, oldest first, with earlier sessions for warm-up."""
     closes, ema, sma = [], [], []
     for b in bars:
         c = b["close"]
@@ -60,8 +60,17 @@ def first_signal(bars: list, day: str, last_entry: dtime) -> "dict | None":
             if s * (pull - ema[i]) <= 0:
                 armed[up] = True
             if armed[up] and s * (c - ema[i]) > 0 and s * (ema[i] - sma[i]) > 0 and closed.time() >= EARLIEST:
-                return {"call": up, "stop": None, "entry_spot": c, "bar": b["time"], "day": day, "closed": closed}
-    return None
+                armed[up] = False                     # the next signal needs a new pullback
+                yield {"call": up, "stop": None, "entry_spot": c, "bar": b["time"], "day": day, "closed": closed}
+                break
+
+
+def max_trades() -> int:
+    """Entries allowed per day (TRADING_PULLBACK9_MAX_TRADES). 0 = no limit."""
+    try:
+        return int(float(os.getenv("TRADING_PULLBACK9_MAX_TRADES", "1")))
+    except ValueError:
+        return 1
 
 
 def _bars(now: datetime) -> list:
@@ -85,11 +94,15 @@ def _bars(now: datetime) -> list:
     return out
 
 
-def candidate(now: datetime, last_entry: dtime, bars: "list | None" = None) -> "dict | None":
+def candidate(now: datetime, last_entry: dtime, bars: "list | None" = None, after: "str | None" = None) -> "dict | None":
     """A signal fresh enough to trade now, or None. Raises on a data failure (the caller logs and skips)."""
     if now.weekday() >= 5 or now.time() < EARLIEST:
         return None
-    sig = first_signal(_bars(now) if bars is None else bars, f"{now:%Y-%m-%d}", last_entry)
-    if sig is None or now.replace(tzinfo=None) - sig.pop("closed") > FRESH:
+    found = None
+    for sig in signals(_bars(now) if bars is None else bars, f"{now:%Y-%m-%d}", last_entry):
+        found = sig                                               # the newest one
+    if found is None or now.replace(tzinfo=None) - found.pop("closed") > FRESH:
         return None
-    return sig
+    if after and found["bar"] <= after:                           # already traded this signal (or an older one)
+        return None
+    return found

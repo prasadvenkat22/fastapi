@@ -60,6 +60,7 @@ class Cfg:
     vws_cont: bool = False   # VWAP must also rise (fall) on EVERY bar of the vws_bars window, not just net over it
     adq_bars: int = 0        # ADDQ gate: net breadth must have moved WITH the trade by more than adq_min over this many bars (0 = off)
     adq_min: float = 0.0
+    adq_level: bool = False  # ADDQ level gate: a call needs net breadth above zero at the signal bar, a put below
     hold: bool = False       # hold to the force close: no EMA9 trail/cut exit (the structural stop and the close remain)
     persist: int = 1         # bars in a row that must close beyond the range AND on the same side of VWAP before entry (1 = first close)
     be_r: float = 0.0        # move the stop to breakeven (entry underlying) at +be_r R (0 = off)
@@ -141,12 +142,16 @@ def day_trade(g: pd.DataFrame, vix, cfg: Cfg, daily=None):
             continue
         up_ok = c > orh and c > vw
         dn_ok = c < orl and c < vw
-        if (cfg.vws_bars or cfg.adq_bars) and (up_ok or dn_ok):
+        if (cfg.vws_bars or cfg.adq_bars or cfg.adq_level) and (up_ok or dn_ok):
             sgn = 1 if up_ok else -1
             if cfg.vws_bars:
                 if j - cfg.vws_bars < 0 or sgn * (float(g["vwap"].iloc[j]) - float(g["vwap"].iloc[j - cfg.vws_bars])) <= cfg.vws_min:
                     up_ok = dn_ok = False
                 elif cfg.vws_cont and (sgn * np.diff(g["vwap"].iloc[j - cfg.vws_bars:j + 1].to_numpy(float)) < 0).any():
+                    up_ok = dn_ok = False
+            if (up_ok or dn_ok) and cfg.adq_level:
+                level = _addq(g.index[j], 0)
+                if level is None or sgn * level <= 0:
                     up_ok = dn_ok = False
             if (up_ok or dn_ok) and cfg.adq_bars:
                 a_now, a_then = _addq(g.index[j], 0), _addq(g.index[j - cfg.adq_bars] if j - cfg.adq_bars >= 0 else None, 0)

@@ -81,6 +81,8 @@ VWAP_SLOPE_BARS = int(_env_num("TRADING_ORB_VWAP_SLOPE_BARS", 0))
 VWAP_SLOPE_MIN = _env_num("TRADING_ORB_VWAP_SLOPE_MIN", 0.0)
 ADDQ_BARS = int(_env_num("TRADING_ORB_ADDQ_BARS", 0))
 ADDQ_MIN = _env_num("TRADING_ORB_ADDQ_MIN", 0.0)
+# ADDQ level gate, separate from the change gate above: a call needs net breadth ABOVE zero, a put BELOW zero.
+ADDQ_LEVEL = os.getenv("TRADING_ORB_ADDQ_LEVEL", "false").lower() == "true"
 WIDTH_LO, WIDTH_HI = 0.20, 0.55   # filter C, as a multiple of the 14-day ATR
 HALF_R = 1.5
 
@@ -135,6 +137,13 @@ def _gates(bars: list, vw: list, j: int, up: bool, addq) -> "tuple[bool, dict]":
         ev["vwap_slope"] = round(sgn * (vw[j] - vw[j - VWAP_SLOPE_BARS]), 4)
         if ev["vwap_slope"] <= VWAP_SLOPE_MIN:
             return False, ev
+    if ADDQ_LEVEL:
+        level = None if addq is None else addq(_t(bars[j]) + timedelta(minutes=5))
+        if level is None:
+            return False, ev
+        ev["addq_level"] = round(level, 4)
+        if sgn * level <= 0:
+            return False, ev
     if ADDQ_BARS > 0:
         if addq is None or j - ADDQ_BARS < 0:
             return False, ev
@@ -169,7 +178,7 @@ def step(bars: list, ctx: "dict | None", state: dict, addq=None) -> tuple:
             up = b["close"] > orh and b["close"] > vw[j]
             dn = b["close"] < orl and b["close"] < vw[j]
             gate_ev: dict = {}
-            if (up or dn) and (VWAP_SLOPE_BARS > 0 or ADDQ_BARS > 0):
+            if (up or dn) and (VWAP_SLOPE_BARS > 0 or ADDQ_BARS > 0 or ADDQ_LEVEL):
                 ok, gate_ev = _gates(bars, vw, j, up, addq)
                 if not ok:
                     up = dn = False
@@ -352,7 +361,7 @@ def observe(now: "datetime | None" = None) -> None:
         state["fetched_bars"] = done
         if "ctx" not in state:
             state["ctx"] = _daily(now)
-        state, events = step(bars, state.get("ctx"), state, _addq_provider(now) if ADDQ_BARS > 0 else None)
+        state, events = step(bars, state.get("ctx"), state, _addq_provider(now) if ADDQ_BARS > 0 or ADDQ_LEVEL else None)
         if "orh" in state and not state.get("session_logged"):
             # one row a day, so sessions WITHOUT a breakout still count in the scorecard's denominator
             state["session_logged"] = True

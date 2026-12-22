@@ -114,3 +114,21 @@ def test_daily_context_carries_the_trend_inputs():
     days = [{"high": 100 + i, "low": 98 + i, "close": 99 + i} for i in range(20)]
     c = O.daily_context(days)
     assert c["prior_close"] == 118 and abs(c["sma10_close"] - sum(range(109, 119)) / 10) < 1e-9
+
+
+def test_addq_level_needs_positive_breadth_for_a_call_even_when_it_is_rising(monkeypatch):
+    monkeypatch.setattr(O, "ADDQ_LEVEL", True)
+    st, ev = _run(RISING, monkeypatch, addq=lambda dt: 0.05)
+    assert st.get("signalled") and ev[0]["side"] == "CALL" and ev[0]["addq_level"] > 0
+    for level in (-0.05, 0.0, None):
+        st, _ = _run(RISING, monkeypatch, addq=lambda dt: level)
+        assert not st.get("signalled")
+
+
+def test_addq_level_needs_negative_breadth_for_a_put(monkeypatch):
+    monkeypatch.setattr(O, "ADDQ_LEVEL", True)
+    falling = [200.0 - c for c in RISING]
+    st, _ = _run(falling, monkeypatch, addq=lambda dt: 0.05)        # yesterday's case: put while breadth is positive
+    assert not st.get("signalled")
+    st, ev = _run(falling, monkeypatch, addq=lambda dt: -0.05)
+    assert st.get("signalled") and ev[0]["side"] == "PUT"

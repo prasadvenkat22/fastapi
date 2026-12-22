@@ -87,3 +87,30 @@ def test_orb_exit_skips_the_ema_cut_when_off(monkeypatch, tmp_path):
     assert N._orb_exit(pos, band, 5.0) == "ORB_EMA9_CUT"
     monkeypatch.setenv("TRADING_ORB_EMA9_CUT", "false")
     assert N._orb_exit(pos, band, 5.0) is None
+
+
+def _cand(call, pc, sma, monkeypatch, on=True):
+    from trading_engine import orb_live as L
+    monkeypatch.setenv("TRADING_ORB_TREND_FILTER", "true" if on else "false")
+    monkeypatch.setenv("TRADING_ORB_FILTER_B", "false")
+    st = {"day": "2026-12-22", "signal": {"call": call, "stop": 99.0, "entry_spot": 101.0, "bar": "2026-12-22T10:35:00"},
+          "ctx": {"prior_range": 5.0, "atr10": 9.0, "prior_close": pc, "sma10_close": sma}}
+    return L.candidate(datetime(2026, 12, 22, 10, 40), enabled=True, preview_state=st, live_state={})
+
+
+def test_trend_filter_blocks_a_put_in_an_uptrend_and_a_call_in_a_downtrend(monkeypatch):
+    assert _cand(False, 668.0, 650.0, monkeypatch) is None          # put, prior close above its 10-day average
+    assert _cand(True, 668.0, 650.0, monkeypatch)["call"] is True   # call with the trend
+    assert _cand(True, 640.0, 650.0, monkeypatch) is None           # call in a downtrend
+    assert _cand(False, 640.0, 650.0, monkeypatch)["call"] is False
+
+
+def test_trend_filter_fails_closed_without_daily_data_and_is_off_by_default(monkeypatch):
+    assert _cand(True, None, None, monkeypatch) is None
+    assert _cand(False, 668.0, 650.0, monkeypatch, on=False) is not None
+
+
+def test_daily_context_carries_the_trend_inputs():
+    days = [{"high": 100 + i, "low": 98 + i, "close": 99 + i} for i in range(20)]
+    c = O.daily_context(days)
+    assert c["prior_close"] == 118 and abs(c["sma10_close"] - sum(range(109, 119)) / 10) < 1e-9

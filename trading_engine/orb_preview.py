@@ -95,8 +95,10 @@ def daily_context(days: list) -> "dict | None":
             h, l, pc = float(days[i]["high"]), float(days[i]["low"]), float(days[i - 1]["close"])
             tr.append(max(h - l, abs(h - pc), abs(l - pc)))
         last = days[-1]
+        closes = [float(d["close"]) for d in days]
         return {"atr14": sum(tr[-14:]) / 14.0, "atr10": sum(tr[-10:]) / 10.0,
-                "prior_range": float(last["high"]) - float(last["low"])}
+                "prior_range": float(last["high"]) - float(last["low"]),
+                "prior_close": closes[-1], "sma10_close": sum(closes[-10:]) / 10.0}
     except (KeyError, TypeError, ValueError):
         return None
 

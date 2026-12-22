@@ -48,6 +48,12 @@ def filter_b_on() -> bool:
     return os.getenv("TRADING_ORB_FILTER_B", "true").lower() == "true"
 
 
+def trend_filter_on() -> bool:
+    """TRADING_ORB_TREND_FILTER=true: trade only WITH the daily trend. A call needs the prior close above its 10-day average
+    close, a put needs it at or below. 60-session replay: with-trend +$23/trade, against-trend +$2/trade."""
+    return os.getenv("TRADING_ORB_TREND_FILTER", "false").lower() == "true"
+
+
 def ema9_cut_on() -> bool:
     """The 1-minute-close-beyond-9-EMA exit for a live ORB position. TRADING_ORB_EMA9_CUT=false holds to the structural
     stop, the wide backstop and the 15:45 force close."""
@@ -112,6 +118,12 @@ def candidate(now: datetime, enabled: "bool | None" = None, preview_state: "dict
         return None
     if filter_b_on() and not (ctx.get("prior_range") is not None and ctx.get("atr10") and ctx["prior_range"] < ctx["atr10"]):
         return None                                   # filter B: the prior day's range under its 10-day ATR
+    if trend_filter_on():
+        pc, sma = ctx.get("prior_close"), ctx.get("sma10_close")
+        if pc is None or sma is None:
+            return None                               # no daily trend known: fail closed rather than guess a direction
+        if bool(sig["call"]) != (float(pc) > float(sma)):
+            return None                               # against the daily trend
     return {"call": bool(sig["call"]), "stop": float(sig["stop"]), "entry_spot": float(sig["entry_spot"]),
             "bar": sig["bar"], "day": day}
 

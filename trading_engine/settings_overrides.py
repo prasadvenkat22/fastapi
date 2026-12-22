@@ -398,6 +398,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_PULLBACK9_TAKE_PROFIT_PCT", "Live model: take profit", G_ENGINE, "float", "0",
             "Sells a 9-EMA pullback spread once it has gained this much. Checked each cycle, so a brief spike can be missed. "
             "0 = off.", "%", 0, 200),
+    Setting("TRADING_PULLBACK9_BREAKEVEN_ARM_PCT", "Live model: breakeven after", G_ENGINE, "float", "0",
+            "Once a 9-EMA pullback spread has been up this much, it is sold at the bid if it falls back to flat. The fill "
+            "can be slightly below what was paid. 0 = off.", "%", 0, 200),
     Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
             "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
             "no older than 10 minutes, an underlying stop of 0.20 x the 10-day ATR from the signal close, held to the force "
@@ -786,6 +789,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_PULLBACK9_LIVE": ("qqq", 89, "Live 9-EMA pullback (current model)"),
     "TRADING_PULLBACK9_MAX_TRADES": ("qqq", 110, "Live model: trades per day"),
     "TRADING_PULLBACK9_TAKE_PROFIT_PCT": ("qqq", 111, "Live model: take profit"),
+    "TRADING_PULLBACK9_BREAKEVEN_ARM_PCT": ("qqq", 112, "Live model: breakeven after"),
     "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 95, "Live PDHL: max spread price"),
     "TRADING_PDHL_LIVE_WIDTH": ("qqq", 97, "Live PDHL: spread width"),

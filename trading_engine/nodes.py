@@ -1551,6 +1551,11 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             logger.info("Pullback take-profit: %s at %+.1f%% — booking.", position.strategy, return_pct)
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "TAKE_PROFIT"
+        elif pullback9.breakeven_hit(getattr(position, "playbook", ""), peak, return_pct):
+            logger.info("Pullback breakeven: %s peaked %+.1f%% and is back to %+.1f%% — booking.",
+                        position.strategy, peak, return_pct)
+            broker.sell_all(position.underlying)
+            action, exit_reason = "SELL_ALL", "BREAKEVEN"
         elif orb_pos and band and _orb_exit(position, band, return_pct) is not None:
             exit_reason = _orb_exit(position, band, return_pct)
             logger.info("ORB exit [%s]: %s at %+.1f%% (QQQ %.2f, 9-EMA %s) — booking.", exit_reason,

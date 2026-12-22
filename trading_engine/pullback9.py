@@ -74,6 +74,15 @@ def take_profit_hit(playbook: "str | None", return_pct: float) -> bool:
     return target > 0 and (playbook or "").startswith("PULLBACK9") and return_pct >= target
 
 
+def breakeven_hit(playbook: "str | None", peak_pct: "float | None", return_pct: float) -> bool:
+    """A pullback position that has been up TRADING_PULLBACK9_BREAKEVEN_ARM_PCT and is back to flat or worse. 0 = off."""
+    try:
+        arm = float(os.getenv("TRADING_PULLBACK9_BREAKEVEN_ARM_PCT", "0"))
+    except ValueError:
+        return False
+    return arm > 0 and (playbook or "").startswith("PULLBACK9") and (peak_pct or 0.0) >= arm and return_pct <= 0
+
+
 def max_trades() -> int:
     """Entries allowed per day (TRADING_PULLBACK9_MAX_TRADES). 0 = no limit."""
     try:

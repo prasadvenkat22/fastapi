@@ -141,3 +141,20 @@ def test_pullback_position_is_sold_at_its_take_profit(monkeypatch, tmp_path):
     monkeypatch.setenv("TRADING_PULLBACK9_TAKE_PROFIT_PCT", "40")
     assert _manage(monkeypatch, tmp_path, 2.90, BAND_OK).get("exit_reason") == "TAKE_PROFIT"      # +45% on a 2.00 debit
     assert not _manage(monkeypatch, tmp_path, 2.60, BAND_OK).get("exit_reason")                   # +30%: held
+
+
+def test_pullback_breakeven_after_the_arm_level(monkeypatch, tmp_path):
+    from trading_engine import pullback9
+    monkeypatch.setattr(OL, "PLAYBOOK", pullback9.PLAYBOOK)
+    monkeypatch.setenv("TRADING_PULLBACK9_BREAKEVEN_ARM_PCT", "25")
+    assert pullback9.breakeven_hit(pullback9.PLAYBOOK, 26.0, 0.0)
+    assert not pullback9.breakeven_hit(pullback9.PLAYBOOK, 24.0, -5.0)        # never armed
+    assert not pullback9.breakeven_hit(pullback9.PLAYBOOK, 30.0, 1.0)         # still green
+    assert not pullback9.breakeven_hit("ORB_D:BREAKOUT", 30.0, -5.0)
+    pos = _orb_pos(1.95)                                                      # -2.5% on a 2.00 debit
+    pos.peak_return_pct = 30.0
+    monkeypatch.setattr(nodes, "_band_touch", lambda: BAND_OK)
+    monkeypatch.setattr(nodes, "is_past_force_close", lambda *a, **k: False)
+    monkeypatch.setattr(nodes, "_is_within_opening_warmup", lambda: False)
+    monkeypatch.setattr(nodes, "_orb_entry", lambda *a, **k: None)
+    assert nodes.execution_risk_agent({}, MockBrokerClient(position=pos)).get("exit_reason") == "BREAKEVEN"

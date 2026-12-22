@@ -344,18 +344,18 @@ REGISTRY: tuple[Setting, ...] = (
             "also cuts losers (the replay found that worse).", "%", -100, 100),
     Setting("TRADING_ORB_LIVE", "Live ORB (candidate D)", G_ENGINE, "bool", "false",
             "OPENING-RANGE BREAKOUT. The only model that can place a trade right now (band touch, PDHL and the stock books "
-            "are off). AS RUN SINCE 2026-12-21. SIGNAL: QQQ's high and low for the first 15 minutes set the range; a "
+            "are off). AS RUN SINCE 2026-12-21 (trend filter added 2026-12-22). SIGNAL: QQQ's high and low for the first 15 minutes set the range; a "
             "completed 5-minute bar must close beyond it AND on the same side of the session VWAP. GATES (on): the VWAP must "
             "have moved WITH the trade over the last hour (12 five-minute bars: rising for a call, falling for a put = "
             "sustained institutional buying or selling), and net breadth (ADDQ, advancers minus decliners) must have moved "
             "with the trade over the last 15 minutes; a missing breadth reading blocks the entry. Entries run until 12:00 ET. "
-            "The old quiet-day filter (B) is OFF. TRADE: 1 contract, ATM debit vertical, $2 wide, one try a day, skipped if "
+            "DAILY TREND FILTER (on since 2026-12-22): a call needs yesterday's close above its 10-day average close and a put needs it at or below, so ORB never shorts a rising market or buys a falling one. The old quiet-day filter (B) is OFF. TRADE: 1 contract, ATM debit vertical, $2 wide, one try a day, skipped if "
             "the spread asks more than the cap or the account lacks the buying power (about $100 free). EXIT: held until the "
             "underlying trades back through the far side of the opening range (structural stop), a wide -60% backstop for a "
             "dead data feed, or the 15:45 force close; the 9-EMA cut is OFF. EVIDENCE: 60-session replay on modelled prices "
             "+$10.77/day (46 trades, positive in both halves, worst day -$91). On real quotes, Dec 14-18: -$5.30 with the EMA9 "
             "cut, +$173.70 holding to the close (5 trades, one unusually trending week). Not yet proven on real money. Each "
-            "part has its own switch below (filter B, 9-EMA cut, VWAP and ADDQ gates, range, window). Needs live orders on."),
+            "part has its own switch below (trend filter, filter B, 9-EMA cut, VWAP and ADDQ gates, range, window). Needs live orders on."),
     Setting("TRADING_ORB_LIVE_MAX_DEBIT", "Live ORB: max spread price", G_ENGINE, "float", "2.5",
             "No live ORB entry if the width-4 spread asks more than this ($2.50 = $250 for one contract).", "$", 0.5, 4),
     Setting("TRADING_ORB_LIVE_WIDTH", "Live ORB: spread width", G_ENGINE, "float", "2",

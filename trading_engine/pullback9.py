@@ -1,0 +1,95 @@
+"""Live 9-EMA pullback model (replaces ORB when TRADING_PULLBACK9_LIVE=true). Signal only; nodes._orb_entry places it.
+
+RULES, on completed 5-minute QQQ bars (mirrored for a put):
+  bias     close above the session VWAP, and the 20 SMA higher than 3 bars ago
+  pullback a bar's low touches the 9 EMA while staying above VWAP (losing the bias or VWAP starts over)
+  trigger  a close back above the 9 EMA, with the 9 EMA above the 20 SMA, from 10:00 on
+One signal a day: the first. No ADDQ / breadth filter. 9 EMA and 20 SMA run continuously across sessions.
+
+EVIDENCE, THIN. 60-session replay on modelled prices (2026-12-22), 20% stop, entries to 15:30: 59 trades, +$13.43 a day,
+about 1 in 4 win. It was the best of 24 versions on one sample. Going live is the owner's call.
+Exits are the engine's: the TRADING_ORB_LIVE_BACKSTOP_PCT stop and the force close. No structural stop, no EMA cut.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from datetime import datetime, time as dtime, timedelta
+
+logger = logging.getLogger(__name__)
+
+PLAYBOOK = "PULLBACK9:VWAP_SMA"
+EARLIEST = dtime(10, 0)          # no signal from a bar that closes before this
+FRESH = timedelta(minutes=10)    # a signal older than this is missed, never chased
+
+
+def enabled() -> bool:
+    return os.getenv("TRADING_PULLBACK9_LIVE", "false").lower() == "true"
+
+
+def _t(bar: dict) -> datetime:
+    return datetime.strptime(bar["time"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")
+
+
+def first_signal(bars: list, day: str, last_entry: dtime) -> "dict | None":
+    """The day's first signal, or None. `bars`: completed 5-minute bars, oldest first, with earlier sessions for warm-up."""
+    closes, ema, sma = [], [], []
+    for b in bars:
+        c = b["close"]
+        closes.append(c)
+        ema.append(c if not ema else ema[-1] + 0.2 * (c - ema[-1]))
+        sma.append(sum(closes[-20:]) / 20.0 if len(closes) >= 20 else None)
+    today = [i for i, b in enumerate(bars) if b["time"][:10] == day]
+    pv = vol = 0.0
+    armed = {True: False, False: False}
+    for n, i in enumerate(today):
+        b = bars[i]
+        pv += (b["high"] + b["low"] + b["close"]) / 3.0 * b["volume"]
+        vol += b["volume"]
+        if n < 3 or vol <= 0 or sma[today[n - 3]] is None:
+            continue
+        closed = _t(b) + timedelta(minutes=5)
+        if closed.time() > last_entry:
+            break
+        vwap, c = pv / vol, b["close"]
+        for up, s in ((True, 1), (False, -1)):
+            pull = b["low"] if up else b["high"]
+            if not (s * (c - vwap) > 0 and s * (sma[i] - sma[today[n - 3]]) > 0) or s * (pull - vwap) <= 0:
+                armed[up] = False
+                continue
+            if s * (pull - ema[i]) <= 0:
+                armed[up] = True
+            if armed[up] and s * (c - ema[i]) > 0 and s * (ema[i] - sma[i]) > 0 and closed.time() >= EARLIEST:
+                return {"call": up, "stop": None, "entry_spot": c, "bar": b["time"], "day": day, "closed": closed}
+    return None
+
+
+def _bars(now: datetime) -> list:
+    """Completed 5-minute QQQ bars for today and the few sessions before it."""
+    import httpx
+    from . import tradier_orders
+    r = httpx.get(f"{tradier_orders._base()}/markets/timesales",
+                  params={"symbol": "QQQ", "interval": "5min", "start": f"{now - timedelta(days=7):%Y-%m-%d} 09:30",
+                          "end": f"{now:%Y-%m-%d %H:%M}", "session_filter": "open"},
+                  headers=tradier_orders._headers(), timeout=10.0)
+    r.raise_for_status()
+    data = ((r.json() or {}).get("series") or {}).get("data") or []
+    if isinstance(data, dict):
+        data = [data]
+    out = []
+    for b in data:
+        row = {"time": str(b["time"]), **{k: float(b[k]) for k in ("high", "low", "close")},
+               "volume": float(b.get("volume") or 0)}
+        if _t(row) + timedelta(minutes=5) <= now.replace(tzinfo=None):      # completed bars only
+            out.append(row)
+    return out
+
+
+def candidate(now: datetime, last_entry: dtime, bars: "list | None" = None) -> "dict | None":
+    """A signal fresh enough to trade now, or None. Raises on a data failure (the caller logs and skips)."""
+    if now.weekday() >= 5 or now.time() < EARLIEST:
+        return None
+    sig = first_signal(_bars(now) if bars is None else bars, f"{now:%Y-%m-%d}", last_entry)
+    if sig is None or now.replace(tzinfo=None) - sig.pop("closed") > FRESH:
+        return None
+    return sig

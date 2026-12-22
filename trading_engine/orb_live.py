@@ -20,7 +20,7 @@ import logging
 import os
 from datetime import datetime, time as dtime
 
-from . import orb_preview
+from . import orb_preview, pullback9
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def backstop_pct() -> float:
 
 
 def is_orb_position(playbook: "str | None") -> bool:
-    return (playbook or "").startswith("ORB_D")
+    return (playbook or "").startswith(("ORB_D", "PULLBACK9"))   # both use the solo exit path
 
 
 def _read(path: str) -> dict:
@@ -101,7 +101,14 @@ def save_state(st: dict) -> None:
 
 def candidate(now: datetime, enabled: "bool | None" = None, preview_state: "dict | None" = None,
               live_state: "dict | None" = None) -> "dict | None":
-    """Today's tradable ORB signal, or None. Pure given its inputs (they default to the files on disk)."""
+    """Today's tradable signal, or None: the 9-EMA pullback model when it is on (it replaces ORB and none of the ORB
+    filters apply), otherwise the ORB signal."""
+    if pullback9.enabled():
+        day = now.strftime("%Y-%m-%d")
+        if (live_state if live_state is not None else load_state(day)).get("attempted"):
+            return None
+        sig = pullback9.candidate(now, LAST_ENTRY)
+        return None if sig is None else dict(sig, playbook=pullback9.PLAYBOOK)
     if not (ENABLED if enabled is None else enabled):
         return None
     if now.time() >= LAST_ENTRY:

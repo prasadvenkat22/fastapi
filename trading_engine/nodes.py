@@ -1382,6 +1382,8 @@ def _touch_target_hit(position, band: "dict | None") -> bool:
 
 def _orb_exit(position, band: dict, return_pct: float) -> "str | None":
     """Exit reason for a live ORB position, or None. Structural stop first, then the 9-EMA cut at any return."""
+    if (getattr(position, "playbook", "") or "").startswith("PULLBACK9"):
+        return None                                   # percentage stop and force close only
     call = position.strategy == BULL_CALL_SPREAD
     st = orb_live.load_state(datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d"))
     if st.get("stop") is not None and orb_live.structural_stop_hit(call, float(band["spot"]), float(st["stop"])):
@@ -1407,6 +1409,7 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
             logger.info("ORB live: daily-loss halt active — no entry.")
             return None
         bullish = cand["call"]
+        playbook = cand.get("playbook", orb_live.PLAYBOOK)
         strategy = BULL_CALL_SPREAD if bullish else BEAR_PUT_SPREAD
         spot = float(fetch_qqq_spot())
         atm = round_to_strike(spot)
@@ -1427,13 +1430,13 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
         if quantity < 1:
             logger.info("ORB live: buying power does not cover one $%.0f spread — no entry.", net_debit * 100)
             return None
-        logger.info("ORB live: entering %s %.0f/%.0f x1 at $%.2f (stop level %.2f, signal bar %s).",
-                    "BULL" if bullish else "BEAR", long_strike, short_strike, net_debit, cand["stop"], cand["bar"])
+        logger.info("Live entry [%s]: %s %.0f/%.0f x1 at $%.2f (stop level %s, signal bar %s).",
+                    playbook, "BULL" if bullish else "BEAR", long_strike, short_strike, net_debit, cand["stop"], cand["bar"])
         if bullish:
-            broker.place_bull_call_spread("QQQ", 1, long_strike, short_strike, net_debit, orb_live.PLAYBOOK)
-            return "BUY_CALL_SPREAD", orb_live.PLAYBOOK
-        broker.place_bear_put_spread("QQQ", 1, long_strike, short_strike, net_debit, orb_live.PLAYBOOK)
-        return "BUY_PUT_SPREAD", orb_live.PLAYBOOK
+            broker.place_bull_call_spread("QQQ", 1, long_strike, short_strike, net_debit, playbook)
+            return "BUY_CALL_SPREAD", playbook
+        broker.place_bear_put_spread("QQQ", 1, long_strike, short_strike, net_debit, playbook)
+        return "BUY_PUT_SPREAD", playbook
     except Exception:
         logger.exception("ORB live entry failed — no entry.")
         return None

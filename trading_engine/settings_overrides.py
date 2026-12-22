@@ -393,6 +393,11 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ORB_ADDQ_LEVEL", "ORB: ADDQ above/below zero", G_ENGINE, "bool", "false",
             "On: a call needs net breadth (advancers - decliners) above zero at the signal bar, a put needs it below zero. "
             "A missing breadth reading blocks the entry."),
+    Setting("TRADING_PULLBACK9_LIVE", "Live 9-EMA pullback (replaces ORB)", G_ENGINE, "bool", "false",
+            "Price above VWAP with a rising 20 SMA, a pullback to the 9 EMA, then a 5-minute close back above it (mirrored "
+            "for puts), from 10:00 to the live last-entry time. 1 contract, one try a day, no breadth filter. Exits: the "
+            "live ORB backstop stop and the 15:45 force close. While on, the ORB signal and its filters are not used. "
+            "Thin evidence: 60 sessions on modelled prices."),
     Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
             "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
             "no older than 10 minutes, an underlying stop of 0.20 x the 10-day ATR from the signal close, held to the force "
@@ -778,6 +783,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_ADDQ_BARS": ("qqq", 102, "ORB: ADDQ gate"),
     "TRADING_ORB_ADDQ_LEVEL": ("qqq", 107, "ORB: ADDQ above/below zero"),
     "TRADING_ORB_ADDQ_MIN": ("qqq", 103, "ORB: ADDQ gate size"),
+    "TRADING_PULLBACK9_LIVE": ("qqq", 108, "Live 9-EMA pullback"),
     "TRADING_PDHL_LIVE": ("qqq", 93, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 94, "Live PDHL: max spread price"),
     "TRADING_PDHL_LIVE_WIDTH": ("qqq", 96, "Live PDHL: spread width"),

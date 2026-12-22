@@ -1,0 +1,51 @@
+"""9-EMA pullback model: trigger, mirror, freshness, and its exits. No network."""
+from datetime import datetime, time as dtime, timedelta
+
+from trading_engine import orb_live as L, pullback9 as P
+
+END = dtime(15, 30)
+
+
+def _session(day, closes, lows=None):
+    t0 = datetime.strptime(day + " 09:30", "%Y-%m-%d %H:%M")
+    return [{"time": (t0 + timedelta(minutes=5 * i)).strftime("%Y-%m-%dT%H:%M:%S"), "close": c,
+             "high": c + 0.05, "low": (lows or {}).get(i, c - 0.05), "volume": 1000} for i, c in enumerate(closes)]
+
+
+UP = [100 + 0.2 * i for i in range(20)]
+BARS = _session("2026-12-21", [99.0] * 30) + _session("2026-12-22", UP, lows={14: 101.8})   # bar 14 (10:40) dips to the EMA
+
+
+def test_call_on_a_pullback_reclaim_and_none_without_the_pullback():
+    s = P.first_signal(BARS, "2026-12-22", END)
+    assert s["call"] is True and s["bar"].endswith("10:40:00") and s["stop"] is None
+    assert P.first_signal(_session("2026-12-21", [99.0] * 30) + _session("2026-12-22", UP), "2026-12-22", END) is None
+
+
+def test_put_is_the_mirror():
+    flip = [dict(b, close=200 - b["close"], high=200 - b["low"], low=200 - b["high"]) for b in BARS]
+    assert P.first_signal(flip, "2026-12-22", END)["call"] is False
+
+
+def test_only_a_fresh_signal_is_tradable():
+    assert P.candidate(datetime(2026, 12, 22, 10, 46), END, BARS)["call"] is True
+    assert P.candidate(datetime(2026, 12, 22, 11, 0), END, BARS) is None          # 15 minutes late
+    assert P.candidate(datetime(2026, 12, 22, 10, 46), dtime(10, 40), BARS) is None
+
+
+def test_it_replaces_orb_and_keeps_one_attempt_a_day(monkeypatch):
+    monkeypatch.setattr(P, "_bars", lambda now: BARS)
+    monkeypatch.setenv("TRADING_PULLBACK9_LIVE", "true")
+    now = datetime(2026, 12, 22, 10, 46)
+    assert L.candidate(now, enabled=False, live_state={})["playbook"] == P.PLAYBOOK
+    assert L.candidate(now, live_state={"attempted": True}) is None
+    assert L.is_orb_position(P.PLAYBOOK)
+
+
+def test_no_structural_or_ema_exit(monkeypatch):
+    from types import SimpleNamespace
+    from trading_engine import nodes as N
+    monkeypatch.setattr(L, "load_state", lambda day: {"stop": 700.0})
+    monkeypatch.setenv("TRADING_ORB_EMA9_CUT", "true")
+    pos = SimpleNamespace(strategy=N.BULL_CALL_SPREAD, playbook=P.PLAYBOOK)
+    assert N._orb_exit(pos, {"spot": 650.0, "last_close": 649.0, "ema9": 650.5}, -5.0) is None

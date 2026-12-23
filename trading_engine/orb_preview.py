@@ -84,6 +84,11 @@ ADDQ_MIN = _env_num("TRADING_ORB_ADDQ_MIN", 0.0)
 # ADDQ level gate, separate from the change gate above: a call needs net breadth ABOVE zero, a put BELOW zero.
 ADDQ_LEVEL = os.getenv("TRADING_ORB_ADDQ_LEVEL", "false").lower() == "true"
 WIDTH_LO, WIDTH_HI = 0.20, 0.55   # filter C, as a multiple of the 14-day ATR
+# The pasted-note entry rules (2026-12-23), all OFF by default (0 / false).
+BREAK_BUFFER = _env_num("TRADING_ORB_BREAK_BUFFER", 0.0)          # $ the close must clear the range by
+REQUIRE_EMA9 = os.getenv("TRADING_ORB_REQUIRE_EMA9", "false").lower() == "true"
+VOLUME_MULT = _env_num("TRADING_ORB_VOLUME_MULT", 0.0)            # breakout bar volume / average opening-range bar
+MAX_WIDTH_ATR = _env_num("TRADING_ORB_MAX_WIDTH_ATR", 0.0)        # opening range over this share of the 14-day ATR: no trade
 HALF_R = 1.5
 
 
@@ -175,8 +180,14 @@ def step(bars: list, ctx: "dict | None", state: dict, addq=None) -> tuple:
             if t.time() >= ENTRY_END or state.get("signalled"):
                 state["seen"] = j + 1
                 continue
-            up = b["close"] > orh and b["close"] > vw[j]
-            dn = b["close"] < orl and b["close"] < vw[j]
+            up = b["close"] > orh + BREAK_BUFFER and b["close"] > vw[j]
+            dn = b["close"] < orl - BREAK_BUFFER and b["close"] < vw[j]
+            if REQUIRE_EMA9:
+                up, dn = up and b["close"] > e9[j], dn and b["close"] < e9[j]
+            if VOLUME_MULT > 0 and b["volume"] < VOLUME_MULT * sum(x["volume"] for x in rg) / len(rg):
+                up = dn = False
+            if MAX_WIDTH_ATR > 0 and not (ctx and ctx.get("atr14") and orh - orl <= MAX_WIDTH_ATR * ctx["atr14"]):
+                up = dn = False                        # too wide, or no ATR to judge it by
             gate_ev: dict = {}
             if (up or dn) and (VWAP_SLOPE_BARS > 0 or ADDQ_BARS > 0 or ADDQ_LEVEL):
                 ok, gate_ev = _gates(bars, vw, j, up, addq)

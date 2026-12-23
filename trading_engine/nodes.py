@@ -1402,7 +1402,7 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
         if cand is None:
             return None
         live = orb_live.load_state(cand["day"])
-        live.update(attempted=True, count=live.get("count", 0) + 1, call=cand["call"], stop=cand["stop"], entry_spot=cand["entry_spot"], bar=cand["bar"])
+        live.update(attempted=True, count=live.get("count", 0) + 1, call=cand["call"], stop=cand["stop"], entry_spot=cand["entry_spot"], bar=cand["bar"], opened=now.isoformat())
         orb_live.save_state(live)                       # one attempt a day, even if sizing refuses it
         eq = current_equity(POSITION_BUDGET)
         if eq.halted:
@@ -1557,6 +1557,11 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                         position.strategy, peak, return_pct)
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "BREAKEVEN"
+        elif orb_pos and (note_reason := orb_live.note_exit(
+                getattr(position, "playbook", ""), return_pct, peak, datetime.now(ZoneInfo("America/New_York")))):
+            logger.info("ORB exit [%s]: %s at %+.1f%% — booking.", note_reason, position.strategy, return_pct)
+            broker.sell_all(position.underlying)
+            action, exit_reason = "SELL_ALL", note_reason
         elif orb_pos and band and _orb_exit(position, band, return_pct) is not None:
             exit_reason = _orb_exit(position, band, return_pct)
             logger.info("ORB exit [%s]: %s at %+.1f%% (QQQ %.2f, 9-EMA %s) — booking.", exit_reason,

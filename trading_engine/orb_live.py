@@ -74,6 +74,47 @@ def backstop_pct() -> float:
         return -60.0
 
 
+def _setting(name: str) -> float:
+    try:
+        return float(os.getenv(name, "0"))
+    except ValueError:
+        return 0.0
+
+
+def note_exit(playbook: "str | None", return_pct: float, peak_pct: "float | None", now: datetime,
+              live_state: "dict | None" = None, preview_state: "dict | None" = None,
+              bars: "list | None" = None) -> "str | None":
+    """The pasted-note exits for an ORB position (not the pullback model), each off at 0 / false:
+    take profit, breakeven, time stop (never reached the breakeven gain in time) and a 5-minute close back past the
+    opening range's midpoint. The percentage stop is the backstop setting."""
+    if not (playbook or "").startswith("ORB_D"):
+        return None
+    peak = max(peak_pct or 0.0, return_pct)
+    target, arm = _setting("TRADING_ORB_TAKE_PROFIT_PCT"), _setting("TRADING_ORB_BREAKEVEN_ARM_PCT")
+    limit = _setting("TRADING_ORB_TIME_STOP_MIN")
+    if target > 0 and return_pct >= target:
+        return "ORB_TAKE_PROFIT"
+    if arm > 0 and peak >= arm and return_pct <= 0:
+        return "ORB_BREAKEVEN"
+    day = now.strftime("%Y-%m-%d")
+    live = live_state if live_state is not None else load_state(day)
+    if limit > 0 and arm > 0 and peak < arm and live.get("opened"):
+        if (now - datetime.fromisoformat(live["opened"])).total_seconds() >= limit * 60:
+            return "ORB_TIME_STOP"
+    if os.getenv("TRADING_ORB_MIDPOINT_STOP", "false").lower() != "true":
+        return None
+    try:
+        pv = preview_state if preview_state is not None else orb_preview._load_state(day)
+        done = bars if bars is not None else orb_preview._bars_today(now)
+        mid = (float(pv["orh"]) + float(pv["orl"])) / 2
+        last = done[-1]
+        if last["time"] > live["bar"] and (last["close"] < mid if live["call"] else last["close"] > mid):
+            return "ORB_MIDPOINT"
+    except Exception:
+        logger.exception("ORB midpoint stop could not be checked this cycle.")
+    return None
+
+
 def is_orb_position(playbook: "str | None") -> bool:
     return (playbook or "").startswith(("ORB_D", "PULLBACK9"))   # both use the solo exit path
 

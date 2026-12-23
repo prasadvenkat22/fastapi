@@ -116,7 +116,7 @@ def note_exit(playbook: "str | None", return_pct: float, peak_pct: "float | None
 
 
 def is_orb_position(playbook: "str | None") -> bool:
-    return (playbook or "").startswith(("ORB_D", "PULLBACK9"))   # both use the solo exit path
+    return (playbook or "").startswith(("ORB_D", "PULLBACK9", "SQUEEZE"))   # all use the solo exit path
 
 
 def _read(path: str) -> dict:

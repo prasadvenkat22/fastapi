@@ -99,7 +99,7 @@ def bonus_trades() -> int:
         return 0
 
 
-def _closes(day: str) -> list:
+def _closes(day: str, playbook: str = PLAYBOOK) -> list:
     """Today's filled pullback closes from the trade journal, oldest first. [] when it cannot be read."""
     import json
     from .position_recorder import TRADES_PATH
@@ -111,7 +111,7 @@ def _closes(day: str) -> list:
                     r = json.loads(line)
                 except ValueError:
                     continue
-                if r.get("kind") == "close" and r.get("playbook") == PLAYBOOK and r.get("filled")                         and str(r.get("t", ""))[:10] == day:
+                if r.get("kind") == "close" and r.get("playbook") == playbook and r.get("filled")                         and str(r.get("t", ""))[:10] == day:
                     out.append(r)
     except OSError:
         return []

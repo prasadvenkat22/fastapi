@@ -57,3 +57,4 @@ pdhl_state.json
 ladder.jsonl
 squeeze_signals.jsonl
 squeeze_state.json
+squeeze_live_state.json

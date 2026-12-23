@@ -22,7 +22,7 @@ from .equity import (MAX_CONSECUTIVE_LOSSES, blocked_direction, consecutive_loss
                      current_equity, entry_cap_reached, win_pause_active, midday_pause_active)
 from . import playbook as PB
 from . import exit_rules as XR
-from . import orb_live, pullback9
+from . import orb_live, pullback9, squeeze_live
 from . import pdhl_live
 from .playbook import strikes_for, thresholds_for, window_for, window_for_direction
 from .broker import (
@@ -1382,8 +1382,8 @@ def _touch_target_hit(position, band: "dict | None") -> bool:
 
 def _orb_exit(position, band: dict, return_pct: float) -> "str | None":
     """Exit reason for a live ORB position, or None. Structural stop first, then the 9-EMA cut at any return."""
-    if (getattr(position, "playbook", "") or "").startswith("PULLBACK9"):
-        return None                                   # percentage stop and force close only
+    if (getattr(position, "playbook", "") or "").startswith(("PULLBACK9", "SQUEEZE")):
+        return None                                   # percentage exits and force close only
     call = position.strategy == BULL_CALL_SPREAD
     st = orb_live.load_state(datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d"))
     if st.get("stop") is not None and orb_live.structural_stop_hit(call, float(band["spot"]), float(st["stop"])):
@@ -1440,6 +1440,51 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
         return "BUY_PUT_SPREAD", playbook
     except Exception:
         logger.exception("ORB live entry failed — no entry.")
+        return None
+
+
+def _squeeze_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
+    """Open the live squeeze trade, 1 contract, if every guard passes. Returns (action, playbook) or None. Never raises."""
+    try:
+        if not squeeze_live.enabled() or in_warmup or halt or broker.get_open_position() is not None \
+                or not tradier_orders.LIVE_ORDERS:
+            return None
+        cand = squeeze_live.candidate(now)
+        if cand is None:
+            return None
+        squeeze_live.mark_tried(cand["day"], cand["bar"])
+        if current_equity(POSITION_BUDGET).halted:
+            logger.info("Squeeze live: daily-loss halt active — no entry.")
+            return None
+        bullish = cand["call"]
+        strategy = BULL_CALL_SPREAD if bullish else BEAR_PUT_SPREAD
+        spot = float(fetch_qqq_spot())
+        long_strike = round_to_strike(spot)
+        short_strike = long_strike + squeeze_live.WIDTH if bullish else long_strike - squeeze_live.WIDTH
+        net_debit = fill_price(estimate_spread_value(strategy, long_strike, short_strike, spot), "buy")
+        try:
+            market = chain_vertical(fetch_option_chain(), option_type_for(strategy), long_strike, short_strike)
+            if market is not None and market["ask"] > 0:
+                net_debit = market["ask"]
+        except Exception:
+            logger.exception("Squeeze live: chain fetch failed — pricing from the model.")
+        if net_debit > orb_live.max_debit():
+            logger.info("Squeeze live: the %.0f/%.0f spread asks $%.2f, above the $%.2f cap — no entry.",
+                        long_strike, short_strike, net_debit, orb_live.max_debit())
+            return None
+        quantity = cap_to_buying_power(squeeze_live.CONTRACTS, net_debit * 100)
+        if quantity < 1:
+            logger.info("Squeeze live: buying power does not cover one $%.0f spread — no entry.", net_debit * 100)
+            return None
+        logger.info("Live entry [%s]: %s %.0f/%.0f x%d at $%.2f (signal bar %s).", squeeze_live.PLAYBOOK,
+                    "BULL" if bullish else "BEAR", long_strike, short_strike, quantity, net_debit, cand["bar"])
+        if bullish:
+            broker.place_bull_call_spread("QQQ", quantity, long_strike, short_strike, net_debit, squeeze_live.PLAYBOOK)
+            return "BUY_CALL_SPREAD", squeeze_live.PLAYBOOK
+        broker.place_bear_put_spread("QQQ", quantity, long_strike, short_strike, net_debit, squeeze_live.PLAYBOOK)
+        return "BUY_PUT_SPREAD", squeeze_live.PLAYBOOK
+    except Exception:
+        logger.exception("Squeeze live entry failed — no entry.")
         return None
 
 
@@ -1535,6 +1580,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             stop_pct = orb_live.backstop_pct()          # a wide backstop only; the ORB stop is structural
         elif pdhl_pos:
             stop_pct = pdhl_live.backstop_pct()         # likewise: the PDHL stop is on the underlying
+        if squeeze_live.is_squeeze_position(getattr(position, "playbook", "")):
+            stop_pct = squeeze_live.stop_pct()          # its own, not the pullback model's setting
         stop_ok = _stop_confirmed(position, return_pct, stop_pct)
         touch_pos = (getattr(position, "playbook", "") or "").startswith("BAND_TOUCH")
         band = _band_touch() if ((touch_pos or solo_pos) and not force_close) else None
@@ -1548,6 +1595,10 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
         if force_close:
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "FORCE_CLOSE"
+        elif (squeeze_reason := squeeze_live.exit_reason(getattr(position, "playbook", ""), return_pct, peak)):
+            logger.info("Squeeze exit [%s]: %s at %+.1f%% — booking.", squeeze_reason, position.strategy, return_pct)
+            broker.sell_all(position.underlying)
+            action, exit_reason = "SELL_ALL", squeeze_reason
         elif pullback9.take_profit_hit(getattr(position, "playbook", ""), return_pct):
             logger.info("Pullback take-profit: %s at %+.1f%% — booking.", position.strategy, return_pct)
             broker.sell_all(position.underlying)
@@ -1619,6 +1670,10 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             _pd = _pdhl_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
             if _pd is not None:
                 action, playbook = _pd
+            else:                                       # second live model: only when nothing else entered
+                _sq = _squeeze_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
+                if _sq is not None:
+                    action, playbook = _sq
 
     # ---- Entry: the 1-minute band touch ----------------------------------
     # Checked after management, so a cycle that books the target can re-enter

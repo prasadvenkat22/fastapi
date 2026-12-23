@@ -1,0 +1,47 @@
+"""The live squeeze model: switch, limits, exits and the 1-contract entry."""
+from datetime import datetime
+from types import SimpleNamespace
+
+from trading_engine import nodes, orb_live, squeeze_live as L, squeeze_preview as S, tradier_orders
+from trading_engine.broker import MockBrokerClient
+
+BARS = [{"time": "2026-12-23T10:55:00"}]
+NOW = datetime(2026, 12, 23, 11, 1)
+
+
+def test_candidate_guards(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "STATE_PATH", str(tmp_path / "s.json"))
+    monkeypatch.setattr(S, "signal", lambda bars: False)
+    monkeypatch.delenv("TRADING_SQUEEZE_LIVE", raising=False)
+    assert L.candidate(NOW, BARS, []) is None                                  # off by default
+    monkeypatch.setenv("TRADING_SQUEEZE_LIVE", "true")
+    assert L.candidate(NOW, BARS, [])["call"] is False
+    assert L.candidate(datetime(2026, 12, 23, 11, 30), BARS, []) is None       # stale bar
+    assert L.candidate(NOW, BARS, [{"realized_dollars": -20}] * 2) is None     # two losses
+    L.mark_tried("2026-12-23", BARS[0]["time"])
+    assert L.candidate(NOW, BARS, []) is None                                  # one order per signal
+
+
+def test_exits():
+    assert L.exit_reason(L.PLAYBOOK, 101.0, 101.0) == "SQUEEZE_TARGET"
+    assert L.exit_reason(L.PLAYBOOK, 0.0, 30.0) == "SQUEEZE_BREAKEVEN"
+    assert L.exit_reason(L.PLAYBOOK, -10.0, 10.0) is None
+    assert L.exit_reason("PULLBACK9:VWAP_SMA", 150.0, 150.0) is None
+    assert orb_live.is_orb_position(L.PLAYBOOK) and L.stop_pct() == -40.0
+
+
+def test_entry_buys_one_contract(monkeypatch, tmp_path):
+    monkeypatch.setenv("TRADING_SQUEEZE_LIVE", "true")
+    monkeypatch.setattr(L, "STATE_PATH", str(tmp_path / "s.json"))
+    monkeypatch.setattr(L, "candidate", lambda now: {"call": True, "bar": "b", "day": "d"})
+    monkeypatch.setattr(tradier_orders, "LIVE_ORDERS", True)
+    monkeypatch.setattr(nodes, "current_equity", lambda budget: SimpleNamespace(halted=False))
+    monkeypatch.setattr(nodes, "fetch_qqq_spot", lambda: 668.2)
+    monkeypatch.setattr(nodes, "fetch_option_chain", lambda: None)
+    monkeypatch.setattr(nodes, "chain_vertical", lambda *a: {"ask": 0.75})
+    monkeypatch.setattr(nodes, "cap_to_buying_power", lambda q, per: q)
+    broker = MockBrokerClient(position=None, available_cash=500)
+    assert nodes._squeeze_entry(broker, NOW, False, False) == ("BUY_CALL_SPREAD", L.PLAYBOOK)
+    pos = broker.get_open_position()
+    assert (pos.quantity, pos.long_strike, pos.short_strike) == (1, 668.0, 670.0)
+    assert nodes._squeeze_entry(broker, NOW, False, False) is None             # already holding

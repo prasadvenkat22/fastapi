@@ -1,14 +1,15 @@
 """Second model, forward test: the 5-bar volatility squeeze. It logs what the trade would have done; it NEVER places an order.
 
-RULES (the owner's note, 2026-12-23, with a 5-bar coil). 5-minute bars: Bollinger (20, 2 SD) inside Keltner (20 EMA,
-1.5 x 20 ATR) on each of the 5 bars before the signal bar; the signal bar closes above the upper Bollinger band, above the
-session VWAP with EMA9 over SMA20 (call), or the mirror (put); it closes between 10:30 and 14:30 ET.
+RULES (the owner's note, 2026-12-23, then tuned the same day). 5-minute bars: Bollinger (20, 2 SD) inside Keltner (20 EMA,
+2.0 x 20 ATR) on each of the 5 bars before the signal bar; the signal bar closes above the upper Bollinger band and above
+the session VWAP (call), or the mirror (put); it closes between 10:30 and 14:30 ET.
 
-TRADE. ATM debit vertical, width 2, bought at the real ask. Sold at the real bid: +40%, -40%, back to flat after +25%,
+TRADE. ATM debit vertical, width 2, bought at the real ask. Sold at the real bid: +100%, -40%, back to flat after +25%,
 or 15:45. One at a time; no new one after two losses in a day. The opposite side is marked by the same rules as a control.
 
-EVIDENCE. 60-session replay, modelled prices: 11 trades, +$66 to +$110 a contract, almost all in the last 30 sessions.
-Too few to show an edge. Score with scripts/squeeze_scorecard.py. Off with TRADING_SQUEEZE_PREVIEW=false.
+EVIDENCE. 60-session replay, modelled prices: 33 trades, +$436 a contract (+$267 on the 40 sessions it was chosen on,
++$169 on the other 20), $192 without its 3 best days. It is the best of about 1,500 versions, so expect less live.
+Score with scripts/squeeze_scorecard.py. Off with TRADING_SQUEEZE_PREVIEW=false.
 """
 from __future__ import annotations
 
@@ -28,7 +29,8 @@ STATE_PATH = os.getenv("TRADING_SQUEEZE_STATE_PATH", os.path.join(_ROOT, "squeez
 
 PERIOD, COIL, WIDTH = 20, 5, 2.0
 FIRST, LAST, FORCE = dtime(10, 30), dtime(14, 30), dtime(15, 45)
-TARGET, STOP, ARM = 0.40, 0.40, 0.25
+KELTNER_ATR, TARGET, STOP, ARM = 2.0, 1.00, 0.40, 0.25
+RULES = "coil5-kc2-tp100"   # stamped on every row, so records from different rule sets are never mixed
 
 
 def _end(bar: dict) -> datetime:
@@ -49,29 +51,29 @@ def signal(bars: list) -> "bool | None":
     close = [b["close"] for b in bars]
     true_range = [bars[0]["high"] - bars[0]["low"]] + [
         max(b["high"] - b["low"], abs(b["high"] - p), abs(b["low"] - p)) for b, p in zip(bars[1:], close)]
-    kc_mid, ema9 = _ema(close, PERIOD), _ema(close, 9)
+    kc_mid = _ema(close, PERIOD)
 
     def bands(i: int) -> tuple:
         window = close[i - PERIOD + 1:i + 1]
         sma = sum(window) / PERIOD
         sd = (sum((x - sma) ** 2 for x in window) / PERIOD) ** 0.5
         atr = sum(true_range[i - PERIOD + 1:i + 1]) / PERIOD
-        return sma, sma + 2 * sd, sma - 2 * sd, kc_mid[i] + 1.5 * atr, kc_mid[i] - 1.5 * atr
+        return sma, sma + 2 * sd, sma - 2 * sd, kc_mid[i] + KELTNER_ATR * atr, kc_mid[i] - KELTNER_ATR * atr
 
     i = len(bars) - 1
     for j in range(i - COIL, i):
         _, upper, lower, kc_upper, kc_lower = bands(j)
         if not (upper < kc_upper and lower > kc_lower):
             return None
-    sma, upper, lower, _, _ = bands(i)
+    _, upper, lower, _, _ = bands(i)
     today = [b for b in bars if b["time"][:10] == bars[i]["time"][:10]]
     volume = sum(b["volume"] for b in today)
     if volume <= 0:
         return None
     vwap = sum((b["high"] + b["low"] + b["close"]) / 3 * b["volume"] for b in today) / volume
-    if close[i] > upper and close[i] > vwap and ema9[i] > sma:
+    if close[i] > upper and close[i] > vwap:
         return True
-    if close[i] < lower and close[i] < vwap and ema9[i] < sma:
+    if close[i] < lower and close[i] < vwap:
         return False
     return None
 
@@ -137,7 +139,7 @@ def observe(now: "datetime | None" = None) -> None:
         from .pullback9 import _bars
         day = now.strftime("%Y-%m-%d")
         state = _load_state(day)
-        stamp = {"t": now.isoformat(timespec="seconds"), "day": day}
+        stamp = {"t": now.isoformat(timespec="seconds"), "day": day, "rules": RULES}
         for spot in sorted({leg["spot"] for leg in state.get("open", [])}):
             for row in mark(state, _spread_books(spot, WIDTH), t):
                 _append({**stamp, **row})

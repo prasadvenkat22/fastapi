@@ -25,7 +25,8 @@ def test_paper_exits():
 
     st = state()
     assert S.mark(st, {"call": {"bid": 1.1}}, dtime(11, 0)) == [] and st["open"]
-    assert S.mark(st, {"call": {"bid": 1.4}}, dtime(11, 1))[0]["reason"] == "TARGET" and not st["open"]
+    assert S.mark(st, {"call": {"bid": 1.4}}, dtime(11, 1)) == []
+    assert S.mark(st, {"call": {"bid": 2.0}}, dtime(11, 2))[0]["reason"] == "TARGET" and not st["open"]
     st = state()
     assert S.mark(st, {"call": {"bid": 0.6}}, dtime(11, 0))[0]["reason"] == "STOP" and st["losses"] == 1
     st = state()

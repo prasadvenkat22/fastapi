@@ -139,6 +139,7 @@ def test_pullback_position_is_sold_at_its_take_profit(monkeypatch, tmp_path):
     from trading_engine import pullback9
     monkeypatch.setattr(OL, "PLAYBOOK", pullback9.PLAYBOOK)          # _orb_pos builds the position with this playbook
     monkeypatch.setenv("TRADING_PULLBACK9_TAKE_PROFIT_PCT", "40")
+    monkeypatch.setattr(nodes, "window_for", lambda *a, **k: None)   # exits only: no band-touch entry read, whatever the clock says
     assert _manage(monkeypatch, tmp_path, 2.90, BAND_OK).get("exit_reason") == "TAKE_PROFIT"      # +45% on a 2.00 debit
     assert not _manage(monkeypatch, tmp_path, 2.60, BAND_OK).get("exit_reason")                   # +30%: held
 

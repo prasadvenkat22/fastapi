@@ -401,13 +401,17 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ORB_MIDPOINT_STOP", "ORB: midpoint stop", G_ENGINE, "bool", "false",
             "Sells when a 5-minute close falls back past the middle of the opening range."),
     Setting("TRADING_PULLBACK9_LIVE", "Live 9-EMA pullback (current model)", G_ENGINE, "bool", "false",
-            "THE LIVE QQQ MODEL since 2026-12-22 (replaced ORB). 5-minute bars. CALL: price above the session VWAP "
-            "and the 20 SMA higher than 15 minutes ago; a bar dips to the 9 EMA while staying above VWAP; then a bar "
-            "closes back above the 9 EMA with the 9 EMA above the 20 SMA. PUT: the mirror. No ADDQ/breadth filter. "
-            "Entries from 10:00 ET to the last-entry time, one position at a time (see trades per day), 1 contract ATM debit vertical. EXIT: the "
-            "stop loss below the take profit below, or the 15:45 force close. EVIDENCE IS THIN: 60-session replay on "
-            "modelled prices, 59 trades, +$13.43 a day at a 20% stop, about 1 trade in 4 won, best of 24 versions "
-            "tried. Needs live orders on."),
+            "THE LIVE QQQ MODEL since 2026-12-22 (replaced ORB). Same-day ATM debit vertical on 5-minute bars, 10:00 ET to "
+            "the last-entry time, one position at a time. TREND: call when price is above the session VWAP and the 20 SMA is "
+            "higher than 15 minutes ago; put is the mirror. PULLBACK: a bar dips (put: rallies) to the 9 EMA and stays on "
+            "the right side of VWAP. TRIGGER: a close back beyond the 9 EMA, with the 9 EMA on the trend side of the 20 SMA; "
+            "it can be the same bar. No ADDQ/breadth filter. ORDER: worked from the mid price, skipped if it does not fill. "
+            "SIZE: contracts per trade, fewer if buying power covers fewer. COUNT: trades per day, plus the extra trades only "
+            "if every one of those first trades closed with a profit. EXIT, first to happen: take profit, breakeven (once up "
+            "that much, back to flat), stop loss (confirmed before selling), or the 15:45 force close. Each value is its own "
+            "row. EVIDENCE IS THIN: 60-session replay on modelled prices, 59 trades, +$13.43 a day at a 20% stop, about 1 "
+            "trade in 4 won, best of 24 versions tried; the breakeven exit, extra trades and larger size were not in it. "
+            "Needs live orders on."),
     Setting("TRADING_PULLBACK9_MAX_TRADES", "Live model: trades per day", G_ENGINE, "int", "1",
             "Most entries the 9-EMA pullback may make in a day, calls and puts together, one position at a time. Each needs "
             "a new pullback. 0 = no limit.", "", 0, 50),

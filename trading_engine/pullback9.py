@@ -91,6 +91,44 @@ def max_trades() -> int:
         return 1
 
 
+def bonus_trades() -> int:
+    """Extra entries unlocked by winning (TRADING_PULLBACK9_BONUS_TRADES, default 0 = none)."""
+    try:
+        return max(0, int(float(os.getenv("TRADING_PULLBACK9_BONUS_TRADES", "0"))))
+    except ValueError:
+        return 0
+
+
+def _closes(day: str) -> list:
+    """Today's filled pullback closes from the trade journal, oldest first. [] when it cannot be read."""
+    import json
+    from .position_recorder import TRADES_PATH
+    out = []
+    try:
+        with open(TRADES_PATH, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("kind") == "close" and r.get("playbook") == PLAYBOOK and r.get("filled")                         and str(r.get("t", ""))[:10] == day:
+                    out.append(r)
+    except OSError:
+        return []
+    return out
+
+
+def daily_cap(day: str, closes: "list | None" = None) -> int:
+    """Entries allowed on `day` (0 = no limit): max_trades(), plus the bonus entries only when every one of those first
+    trades has closed with a profit. Anything unknown (no journal row, no dollar figure) leaves the bonus locked."""
+    base, extra = max_trades(), bonus_trades()
+    if base <= 0 or extra <= 0:
+        return base
+    done = _closes(day) if closes is None else closes
+    won = len(done) >= base and all((r.get("realized_dollars") or 0) > 0 for r in done[:base])
+    return base + extra if won else base
+
+
 def contracts() -> int:
     """Spreads per entry (TRADING_PULLBACK9_CONTRACTS, default 1). Anything unreadable or below 1 is 1."""
     try:

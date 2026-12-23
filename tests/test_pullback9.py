@@ -70,3 +70,15 @@ def test_contracts_setting(monkeypatch):
     for raw, want in (("2", 2), ("0", 1), ("-3", 1), ("two", 1)):
         monkeypatch.setenv("TRADING_PULLBACK9_CONTRACTS", raw)
         assert P.contracts() == want
+
+
+def test_bonus_trades_unlock_only_after_the_first_trades_all_win(monkeypatch):
+    monkeypatch.setenv("TRADING_PULLBACK9_MAX_TRADES", "2")
+    monkeypatch.delenv("TRADING_PULLBACK9_BONUS_TRADES", raising=False)
+    win, loss = {"realized_dollars": 30.0}, {"realized_dollars": -25.0}
+    assert P.daily_cap("2026-12-23", [win, win]) == 2                    # off by default
+    monkeypatch.setenv("TRADING_PULLBACK9_BONUS_TRADES", "2")
+    assert P.daily_cap("2026-12-23", [win, win]) == 4
+    assert P.daily_cap("2026-12-23", [win, win, loss]) == 4              # only the first two decide
+    for closes in ([], [win], [win, loss], [loss, win], [win, {"realized_dollars": None}]):
+        assert P.daily_cap("2026-12-23", closes) == 2

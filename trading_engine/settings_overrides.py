@@ -411,6 +411,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_PULLBACK9_MAX_TRADES", "Live model: trades per day", G_ENGINE, "int", "1",
             "Most entries the 9-EMA pullback may make in a day, calls and puts together, one position at a time. Each needs "
             "a new pullback. 0 = no limit.", "", 0, 50),
+    Setting("TRADING_PULLBACK9_BONUS_TRADES", "Live model: extra trades after wins", G_ENGINE, "int", "0",
+            "Further entries allowed only when every one of the day's first trades (the trades-per-day number) closed "
+            "with a profit. 0 = none.", "", 0, 10),
     Setting("TRADING_PULLBACK9_CONTRACTS", "Live model: contracts per trade", G_ENGINE, "int", "1",
             "Spreads bought on each 9-EMA pullback entry. Each one adds the same gain and loss again. Fewer are bought "
             "if buying power covers fewer.", "", 1, 10),
@@ -815,6 +818,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_MIDPOINT_STOP": ("qqq", 127, "ORB: midpoint stop"),
     "TRADING_PULLBACK9_LIVE": ("qqq", 89, "Live 9-EMA pullback (current model)"),
     "TRADING_PULLBACK9_MAX_TRADES": ("qqq", 110, "Live model: trades per day"),
+    "TRADING_PULLBACK9_BONUS_TRADES": ("qqq", 114, "Live model: extra trades after wins"),
     "TRADING_PULLBACK9_CONTRACTS": ("qqq", 113, "Live model: contracts per trade"),
     "TRADING_PULLBACK9_TAKE_PROFIT_PCT": ("qqq", 111, "Live model: take profit"),
     "TRADING_PULLBACK9_BREAKEVEN_ARM_PCT": ("qqq", 112, "Live model: breakeven after"),

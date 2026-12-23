@@ -147,7 +147,7 @@ def candidate(now: datetime, enabled: "bool | None" = None, preview_state: "dict
     if pullback9.enabled():
         day = now.strftime("%Y-%m-%d")
         st = live_state if live_state is not None else load_state(day)
-        cap = pullback9.max_trades()
+        cap = pullback9.daily_cap(day)
         if cap > 0 and st.get("count", 0) >= cap:
             return None
         sig = pullback9.candidate(now, LAST_ENTRY, after=st.get("bar"))

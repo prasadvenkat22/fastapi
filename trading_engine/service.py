@@ -219,6 +219,25 @@ def _route_order(position_like, quantity: int, opening: bool, limit_price: float
 _DEAD_ORDER_STATES = {"rejected", "canceled", "cancelled", "expired", "error"}
 
 
+def _mark_filled(order_result: dict, order: dict) -> None:
+    """Write a confirmed fill back onto the submit answer.
+
+    An ordinary (not mid-worked) order comes back {"status": "ok"} with no
+    "filled" key. The poll below learns it filled, and until 2026-12-23 that
+    was thrown away: the trade log said filled=false and booked the limit
+    price, so a filled close did not count toward the day's extra trades.
+    """
+    if order_result.get("filled") is True:
+        return    # work_vertical already recorded what filled
+    order_result["filled"] = True
+    try:
+        price = abs(float(order.get("avg_fill_price") or 0))
+    except (TypeError, ValueError):
+        price = 0.0
+    if price > 0:
+        order_result["fill_price"] = price
+
+
 def _open_rejected(order_result: "dict | None") -> bool:
     """Did the broker REFUSE this open?
 
@@ -289,7 +308,8 @@ def _close_rejected(order_result: "dict | None", kind: str = "Close") -> bool:
         return False
     for attempt in range(6):
         try:
-            status = (tradier_orders.order_status(order_id).get("status") or "").lower()
+            order = tradier_orders.order_status(order_id)
+            status = (order.get("status") or "").lower()
         except Exception:
             logger.exception("Could not read %s order %s — treating it as standing.",
                              kind.lower(), order_id)
@@ -298,6 +318,7 @@ def _close_rejected(order_result: "dict | None", kind: str = "Close") -> bool:
             logger.error("%s order %s came back %s.", kind, order_id, status)
             return True
         if status == "filled":
+            _mark_filled(order_result, order)
             return False
         if attempt < 5:
             time.sleep(1.5)
@@ -594,9 +615,10 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
             open_row, open_row.quantity, opening=False,
             limit_price=exit_value, label=open_row.playbook or open_row.strategy,
             work_from_mid=_worked_close)
+        rejected = _close_rejected(order_result)    # also records a confirmed fill
         if order_result and order_result.get("filled") is True:
             # Book what actually filled, not the natural it was spared.
-            exit_value = float(order_result["fill_price"])
+            exit_value = float(order_result.get("fill_price") or exit_value)
             per_spread = (
                 (open_row.entry_net_debit - exit_value)
                 if is_credit(open_row.strategy)
@@ -613,8 +635,8 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
             open_row, final_state.get("exit_reason"), pre_close_current_value, market_quote, exit_value,
             bool(order_result and order_result.get("filled") is True), pre_close_return_pct,
             open_row.peak_return_pct, per_spread * open_row.quantity * 100,
-            rejected=bool(_close_rejected(order_result)))
-        if _close_rejected(order_result):
+            rejected=rejected)
+        if rejected:
             logger.error(
                 "EXIT REJECTED [%s]: %s %s/%s x%d is STILL OPEN. Nothing booked, "
                 "the row is kept so the next cycle can retry.",
@@ -706,9 +728,11 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                     # One worked ladder per cycle: a close and a re-entry both
                     # worked from the mid would not fit inside the minute.
                     work_from_mid=not _worked_close)
+                refused = _open_rejected(_opened)    # also records a confirmed fill
                 if _opened and _opened.get("filled") is True:
                     # The row records the real fill: price and size.
-                    new_position.entry_net_debit = float(_opened["fill_price"])
+                    new_position.entry_net_debit = float(
+                        _opened.get("fill_price") or new_position.entry_net_debit)
                     new_position.quantity = int(_opened.get("filled_qty") or new_position.quantity)
                 position_recorder.record_open(
                     new_position, _decision_price, new_position.entry_net_debit,
@@ -716,7 +740,7 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                 if _opened and _opened.get("filled") is True:
                     from . import bandtouch_preview            # log-only exit grid on the same path; never raises
                     bandtouch_preview.start(new_position, new_position.entry_net_debit)
-                if _open_rejected(_opened):
+                if refused:
                     # No row. See _open_rejected for the session this cost.
                     logger.error(
                         "ENTRY REJECTED [%s]: %s %.0f/%.0f x%d was refused by the broker — "

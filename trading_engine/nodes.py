@@ -1426,16 +1426,17 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
             logger.info("ORB live: the %.0f/%.0f spread asks $%.2f, above the $%.2f cap — no entry.",
                         long_strike, short_strike, net_debit, orb_live.max_debit())
             return None
-        quantity = cap_to_buying_power(1, net_debit * 100)
+        wanted = pullback9.contracts() if playbook == pullback9.PLAYBOOK else 1
+        quantity = cap_to_buying_power(wanted, net_debit * 100)
         if quantity < 1:
             logger.info("ORB live: buying power does not cover one $%.0f spread — no entry.", net_debit * 100)
             return None
-        logger.info("Live entry [%s]: %s %.0f/%.0f x1 at $%.2f (stop level %s, signal bar %s).",
-                    playbook, "BULL" if bullish else "BEAR", long_strike, short_strike, net_debit, cand["stop"], cand["bar"])
+        logger.info("Live entry [%s]: %s %.0f/%.0f x%d at $%.2f (stop level %s, signal bar %s).",
+                    playbook, "BULL" if bullish else "BEAR", long_strike, short_strike, quantity, net_debit, cand["stop"], cand["bar"])
         if bullish:
-            broker.place_bull_call_spread("QQQ", 1, long_strike, short_strike, net_debit, playbook)
+            broker.place_bull_call_spread("QQQ", quantity, long_strike, short_strike, net_debit, playbook)
             return "BUY_CALL_SPREAD", playbook
-        broker.place_bear_put_spread("QQQ", 1, long_strike, short_strike, net_debit, playbook)
+        broker.place_bear_put_spread("QQQ", quantity, long_strike, short_strike, net_debit, playbook)
         return "BUY_PUT_SPREAD", playbook
     except Exception:
         logger.exception("ORB live entry failed — no entry.")

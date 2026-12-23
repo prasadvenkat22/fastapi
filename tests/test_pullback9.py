@@ -62,3 +62,11 @@ def test_take_profit_only_for_pullback_positions_and_off_by_default(monkeypatch)
     assert P.take_profit_hit(P.PLAYBOOK, 40.0)
     assert not P.take_profit_hit(P.PLAYBOOK, 39.9)
     assert not P.take_profit_hit("ORB_D:BREAKOUT", 90.0)
+
+
+def test_contracts_setting(monkeypatch):
+    monkeypatch.delenv("TRADING_PULLBACK9_CONTRACTS", raising=False)
+    assert P.contracts() == 1
+    for raw, want in (("2", 2), ("0", 1), ("-3", 1), ("two", 1)):
+        monkeypatch.setenv("TRADING_PULLBACK9_CONTRACTS", raw)
+        assert P.contracts() == want

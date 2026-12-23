@@ -91,6 +91,14 @@ def max_trades() -> int:
         return 1
 
 
+def contracts() -> int:
+    """Spreads per entry (TRADING_PULLBACK9_CONTRACTS, default 1). Anything unreadable or below 1 is 1."""
+    try:
+        return max(1, int(float(os.getenv("TRADING_PULLBACK9_CONTRACTS", "1"))))
+    except ValueError:
+        return 1
+
+
 def _bars(now: datetime) -> list:
     """Completed 5-minute QQQ bars for today and the few sessions before it."""
     import httpx

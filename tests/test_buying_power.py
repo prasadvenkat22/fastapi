@@ -90,4 +90,4 @@ def test_engine_entry_path_calls_the_cap():
     i = src.index("quantity = cap_to_buying_power(quantity, structural_per_contract)")
     assert i < src.index("broker.place_bull_call_spread(", i)  # capped before the engine's own order
     # the live ORB entry caps before its order too (its place call is the first in the file)
-    assert src.index("quantity = cap_to_buying_power(1, net_debit * 100)") < src.index("broker.place_bull_call_spread(")
+    assert src.index("quantity = cap_to_buying_power(wanted, net_debit * 100)") < src.index("broker.place_bull_call_spread(")

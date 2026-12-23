@@ -164,6 +164,13 @@ async def _run() -> int:
     except Exception:
         logger.debug("PDHL preview skipped.", exc_info=True)
 
+    # Second model (5-bar squeeze), forward test only: never places an order.
+    try:
+        from trading_engine import squeeze_preview
+        squeeze_preview.observe(now)
+    except Exception:
+        logger.debug("Squeeze preview skipped.", exc_info=True)
+
     # Band-touch exit grid: re-marks the engine's own band-touch trades on real quotes, past their real exit. Log only.
     try:
         from trading_engine import bandtouch_preview

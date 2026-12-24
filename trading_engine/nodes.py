@@ -1662,7 +1662,14 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                         f", QQQ {band['spot']:.2f} vs 20-SMA {band['mid']:.2f}" if band else "")
 
     # ---- Entry: live ORB (off by default), then the 1-minute band touch ----
-    if position is None and not force_close:
+    # Side by side (service.execute_and_persist_cycle) each slot enters only its own models.
+    slot = getattr(broker, "slot", None)                # None: one position for every model
+    no_entry = getattr(broker, "no_entry", False)
+    if position is None and not force_close and not no_entry and slot == "squeeze":
+        _sq = _squeeze_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
+        if _sq is not None:
+            action, playbook = _sq
+    elif position is None and not force_close and not no_entry:
         _orb = _orb_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
         if _orb is not None:
             action, playbook = _orb
@@ -1670,7 +1677,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             _pd = _pdhl_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
             if _pd is not None:
                 action, playbook = _pd
-            else:                                       # second live model: only when nothing else entered
+            elif slot is None:                          # second live model: only when nothing else entered
                 _sq = _squeeze_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
                 if _sq is not None:
                     action, playbook = _sq
@@ -1682,6 +1689,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
     may_reenter = position is None or exit_reason in ("TAKE_PROFIT", "PROFIT_LOCK")
     entry_window = window_for()
     if (broker.get_open_position() is None and may_reenter and not in_warmup
+            and slot != "squeeze" and not no_entry
             and entry_window is not None):
         tier, bullish = None, False
         tb = _band_touch()

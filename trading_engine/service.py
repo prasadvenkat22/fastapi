@@ -22,9 +22,9 @@ from .broker import (MockBrokerClient, MockSpreadPosition, estimate_credit_value
 from .data_feed import chain_vertical, fetch_qqq_spot, log_price_divergence, today_expiry
 from .equity import current_equity
 from .graph import run_trading_cycle
-from .nodes import POSITION_BUDGET, TAKE_PROFIT_PCT, is_past_force_close
+from .nodes import POSITION_BUDGET, TAKE_PROFIT_PCT, execution_risk_agent, is_past_force_close
 from .setup_vector_store import store_trade_setup
-from . import orphans, position_recorder, tradier_orders, weekly_shadow
+from . import orphans, position_recorder, squeeze_live, tradier_orders, weekly_shadow
 from .state import TradingState
 
 # The only underlying this engine trades. Used to scope the broker
@@ -328,7 +328,7 @@ def _close_rejected(order_result: "dict | None", kind: str = "Close") -> bool:
     return False
 
 
-def _reconcile(open_row) -> None:
+def _reconcile(rows: list) -> None:
     """Does the broker agree with us about what is open?
 
     Our row is a belief; the broker's position list is the fact. Comparing
@@ -339,7 +339,7 @@ def _reconcile(open_row) -> None:
     if not tradier_orders.LIVE_ORDERS:
         return
     try:
-        if open_row is None:
+        if not rows:
             # Only the engine's OWN underlying. The account is shared with a
             # human who trades other names in it, and before this filter every
             # manual position raised RECONCILE at ERROR once a minute -- which
@@ -397,31 +397,90 @@ def _reconcile(open_row) -> None:
         # the ordinary case. Observed 2026-08-28 at 14:35:05, one second after
         # the order that did fill. Anything still missing on the NEXT cycle is
         # a real divergence and is reported as before.
-        opened_at = getattr(open_row, "opened_at", None)
-        if opened_at is not None:
-            age = (datetime.now(timezone.utc) - opened_at).total_seconds()
-            if age < RECONCILE_GRACE_SECONDS:
-                return
-        call_put = option_type_for(open_row.strategy)
-        short_sym = tradier_orders.occ_symbol("QQQ", today_expiry(), call_put, open_row.short_strike)
-        long_sym = tradier_orders.occ_symbol("QQQ", today_expiry(), call_put, open_row.long_strike)
-        fill = tradier_orders.check_fill(short_sym, long_sym)
-        # Everything that is NOT the engine's two legs, marked and reported.
-        orphans.review(engine_symbols={short_sym, long_sym})
-        if fill["naked"]:
-            logger.error("RECONCILE: naked leg detected — %s", fill)
-        elif not fill["complete"]:
-            logger.error(
-                "RECONCILE: the engine holds %s %d contracts, the broker holds neither leg.",
-                open_row.strategy, open_row.quantity,
-            )
+        now = datetime.now(timezone.utc)
+        symbols, due = set(), []
+        for row in rows:
+            call_put = option_type_for(row.strategy)
+            short_sym = tradier_orders.occ_symbol("QQQ", today_expiry(), call_put, row.short_strike)
+            long_sym = tradier_orders.occ_symbol("QQQ", today_expiry(), call_put, row.long_strike)
+            symbols |= {short_sym, long_sym}
+            opened_at = getattr(row, "opened_at", None)
+            if opened_at is None or (now - opened_at).total_seconds() >= RECONCILE_GRACE_SECONDS:
+                due.append((row, short_sym, long_sym))
+        if not due:
+            return
+        checks = [(row, tradier_orders.check_fill(short_sym, long_sym)) for row, short_sym, long_sym in due]
+        # Everything that is NOT the engine's legs, marked and reported. EVERY
+        # open row's legs, new ones included: a leg left out here is treated as
+        # nobody's and managed (sold) by the orphan ladder.
+        orphans.review(engine_symbols=symbols)
+        for row, fill in checks:
+            if fill["naked"]:
+                logger.error("RECONCILE: naked leg detected — %s", fill)
+            elif not fill["complete"]:
+                logger.error(
+                    "RECONCILE: the engine holds %s %d contracts, the broker holds neither leg.",
+                    row.strategy, row.quantity,
+                )
     except Exception:
         logger.exception("Reconciliation failed — continuing on the engine's own state.")
 
 
-async def execute_and_persist_cycle(db: Session) -> TradingState:
-    open_row = db.query(OpenPosition).first()
+def side_by_side() -> bool:
+    """TRADING_SIDE_BY_SIDE: the squeeze holds its own position beside the other models' one."""
+    return os.getenv("TRADING_SIDE_BY_SIDE", "false").lower() == "true"
 
+
+def _row_for(rows: list, slot: str):
+    """The open row belonging to a slot: "squeeze" holds squeeze trades, "main" everything else."""
+    return next((r for r in rows
+                 if squeeze_live.is_squeeze_position(r.playbook) == (slot == "squeeze")), None)
+
+
+def _collides(new, others: list) -> "object | None":
+    """An open row this entry would trade against: the same option bought by one spread and sold by the other.
+    The broker nets the two, so one order can be refused or can close part of the other spread."""
+    def legs(p):
+        kind = option_type_for(p.strategy)
+        bought, sold = ((p.short_strike, p.long_strike) if is_credit(p.strategy)
+                        else (p.long_strike, p.short_strike))
+        return (kind, float(bought)), (kind, float(sold))
+
+    buy, sell = legs(new)
+    for row in others:
+        row_buy, row_sell = legs(row)
+        if buy == row_sell or sell == row_buy:
+            return row
+    return None
+
+
+async def execute_and_persist_cycle(db: Session) -> TradingState:
+    """One cycle. Side by side, the main slot runs first and the squeeze slot second, each managing its own row."""
+    rows = db.query(OpenPosition).all()
+    # Two rows are still managed separately if the switch is turned off while both are open.
+    if not side_by_side() and len(rows) <= 1:
+        state = await _cycle(db, rows[0] if rows else None)
+    else:
+        state = await _cycle(db, _row_for(rows, "main"), slot="main")
+        acted = bool(state.get("exit_reason")) or str(state.get("execution_status", "")).startswith("BUY")
+        second = await _cycle(db, _row_for(db.query(OpenPosition).all(), "squeeze"), slot="squeeze",
+                              base=state, no_entry=acted or not side_by_side())   # one entry order a cycle
+        if second.get("exit_reason") or str(second.get("execution_status", "")).startswith("BUY"):
+            logger.info("Squeeze slot: action=%s exit=%s", second.get("execution_status"),
+                        second.get("exit_reason") or "-")
+            if not acted:
+                state = second
+
+    # Reconcile LAST, against settled state: entries, exits and the database
+    # rows are all final by here, so a disagreement with the broker is a real
+    # disagreement rather than a snapshot taken mid-update.
+    _reconcile(db.query(OpenPosition).all())
+    return state
+
+
+async def _cycle(db: Session, open_row, slot: "str | None" = None, base: "TradingState | None" = None,
+                 no_entry: bool = False) -> TradingState:
+    """Manage one position slot. `base` is an earlier slot's state: its macro read is reused, not repeated."""
     pre_close_current_value = None
     pre_close_return_pct = None
 
@@ -544,7 +603,12 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
         # sizing follows the account rather than a number frozen in the env.
         broker = MockBrokerClient(position=None, available_cash=current_equity(POSITION_BUDGET).equity)
 
-    final_state = await run_trading_cycle(broker=broker)
+    broker.slot, broker.no_entry = slot, no_entry
+    if base is None:
+        final_state = await run_trading_cycle(broker=broker)
+    else:
+        final_state = {**base, "exit_reason": "", "playbook": ""}
+        final_state.update(execution_risk_agent(final_state, broker=broker))
 
     # Sync the persisted position with whatever the broker ended up holding —
     # entered, added to, fully closed, or unchanged (HOLD) — so the next
@@ -563,10 +627,11 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
     # The weekly shadow, which trades nothing. Guarded and last-ish so a
     # note-taking feature can never interfere with a live position: an
     # exception here must cost a log line, not a cycle.
-    try:
-        weekly_shadow.observe(db)
-    except Exception:
-        logger.exception("Weekly shadow failed — the trading cycle is unaffected.")
+    if base is None:
+        try:
+            weekly_shadow.observe(db)
+        except Exception:
+            logger.exception("Weekly shadow failed — the trading cycle is unaffected.")
 
     closed_this_cycle = bool(final_state.get("exit_reason"))
     _worked_close = False
@@ -703,7 +768,14 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                         new_position.underlying, today_expiry(), _cp, _strike, _want_long)
                     if _clash:
                         break
-            if not _clash and _worked_close and tradier_orders.MID_ORDERS:
+            # Against the other slot's row too: the broker's list can lag it.
+            _other = _collides(new_position, db.query(OpenPosition).all()) if slot else None
+            if _other is not None:
+                logger.info("Entry skipped [%s]: %.0f/%.0f would trade against the open %.0f/%.0f.",
+                            new_position.playbook or new_position.strategy, new_position.long_strike,
+                            new_position.short_strike, _other.long_strike, _other.short_strike)
+                new_position = None
+            elif not _clash and _worked_close and tradier_orders.MID_ORDERS:
                 # Entries go at the mid only, and one worked ladder is all a
                 # cycle has time for. Re-evaluated on the next cycle.
                 logger.info("Entry deferred to the next cycle: this one already worked a "
@@ -778,15 +850,16 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
                 new_position.peak_return_pct, open_row.peak_return_pct or 0.0
             )
 
-    db.add(TradingLog(
-        execution_status=final_state.get("execution_status", ""),
-        macd_signal=final_state.get("macd_signal", ""),
-        sma_trend=final_state.get("sma_trend", ""),
-        bollinger_zone=final_state.get("bollinger_zone", ""),
-        rsi_zone=final_state.get("rsi_zone", ""),
-        market_sentiment=final_state.get("market_sentiment", ""),
-        raw_log_payload={k: v for k, v in final_state.items() if k != "messages"},
-    ))
+    if base is None or final_state.get("execution_status") not in ("", "HOLD"):
+        db.add(TradingLog(
+            execution_status=final_state.get("execution_status", ""),
+            macd_signal=final_state.get("macd_signal", ""),
+            sma_trend=final_state.get("sma_trend", ""),
+            bollinger_zone=final_state.get("bollinger_zone", ""),
+            rsi_zone=final_state.get("rsi_zone", ""),
+            market_sentiment=final_state.get("market_sentiment", ""),
+            raw_log_payload={k: v for k, v in final_state.items() if k != "messages"},
+        ))
     db.commit()
 
     if closed_trade is not None:
@@ -805,10 +878,5 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
             # Best-effort — a Voyage hiccup here shouldn't undo an already
             # committed, correctly-closed trade.
             logger.exception("Failed to store trade setup vector for closed trade")
-
-    # Reconcile LAST, against settled state: entries, exits and the database
-    # row are all final by here, so a disagreement with the broker is a real
-    # disagreement rather than a snapshot taken mid-update.
-    _reconcile(db.query(OpenPosition).first())
 
     return final_state

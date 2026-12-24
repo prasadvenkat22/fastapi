@@ -123,6 +123,23 @@ async def _poll_exits(db) -> None:
         )
 
 
+def _lock_cycle() -> "object | None":
+    """Hold a lock until this process exits, so a slow cycle is not overlapped by the next minute's cron run and
+    both send the same order. None means another cycle holds it."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "run_cycle.lock")
+    fh = open(path, "w")
+    try:
+        import fcntl
+    except ImportError:                      # not on Windows; production is Linux
+        return fh
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return None
+    return fh
+
+
 async def _run() -> int:
     from config.db_pgrs import SessionLocal
     from trading_engine.nodes import KILL_SWITCH_PATH
@@ -177,6 +194,11 @@ async def _run() -> int:
         bandtouch_preview.observe(now)
     except Exception:
         logger.debug("Band-touch shadow skipped.", exc_info=True)
+
+    lock = _lock_cycle()
+    if lock is None:
+        logger.warning("skipped — the previous cycle is still running")
+        return 0
 
     db = SessionLocal()
     try:

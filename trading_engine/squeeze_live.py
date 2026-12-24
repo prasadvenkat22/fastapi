@@ -1,8 +1,8 @@
 """Second live model: the 5-bar volatility squeeze, 1 contract. Signal and exits only; nodes._squeeze_entry places it.
 
 OFF unless TRADING_SQUEEZE_LIVE=true. The signal is squeeze_preview.signal, so what trades is what the forward test logs.
-Exits: +100%, breakeven after +25%, the -40% stop and the force close. One position in the engine at a time, so it enters
-only when nothing is held (the pullback model goes first). At most TRADING_SQUEEZE_MAX_TRADES (2) a day,
+Exits: +100%, breakeven after +25%, the -40% stop and the force close. It enters only when nothing is held (the pullback
+model goes first), unless TRADING_SIDE_BY_SIDE gives it a position of its own. At most TRADING_SQUEEZE_MAX_TRADES (2) a day,
 and no new entry after two squeeze losses.
 With TRADING_WIN_TO_CONTINUE the third and later trades also need the one before them to have won. Its trades are
 separate from the pullback model's count and unlock rule.

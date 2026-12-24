@@ -433,6 +433,11 @@ REGISTRY: tuple[Setting, ...] = (
             "Each live model may take two trades a day whatever the first one did. A third needs the second to have won, "
             "a fourth needs the third to have won, up to its trades-per-day number. A breakeven exit is not a win. Each "
             "model counts only its own trades. Replaces the extra trades after wins setting.", ""),
+    Setting("TRADING_SIDE_BY_SIDE", "Live models: run side by side", G_ENGINE, "bool", "false",
+            "Off: one position at a time, and the squeeze enters only when nothing is held. On: the squeeze holds its "
+            "own spread beside the pullback's, each with its own exits, so up to two spreads are open and both can "
+            "be in the same direction. An entry that would buy the option the other spread sold, or sell the one it "
+            "bought, is skipped. One entry order a cycle. Needs buying power for both.", ""),
     Setting("TRADING_SQUEEZE_MAX_TRADES", "Live squeeze: trades per day", G_ENGINE, "int", "2",
             "Most squeeze entries in one day. Only filled orders count. It also stops after two losses. 0 = no limit.",
             "", 0, 10),
@@ -844,6 +849,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: 3rd trade on only after a win"),
     "TRADING_SQUEEZE_MAX_TRADES": ("qqq", 131, "Live squeeze: trades per day"),
     "TRADING_SQUEEZE_LIVE": ("qqq", 130, "Live squeeze (second model)"),
+    "TRADING_SIDE_BY_SIDE": ("qqq", 115, "Live models: run side by side"),
     "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 95, "Live PDHL: max spread price"),
     "TRADING_PDHL_LIVE_WIDTH": ("qqq", 97, "Live PDHL: spread width"),

@@ -112,20 +112,31 @@ def opt_float(name: str, default: Optional[float] = None) -> Optional[float]:
 ENGINE_CLOCK_PATH = os.getenv("TRADING_ENGINE_STOP_CLOCK", "engine_stop_clock.json")
 
 
-def load_engine_clock(key: str) -> dict:
+def _engine_clocks() -> dict:
+    """Stop clocks by position key: side by side there are two, and neither may reset the other."""
     try:
         with open(ENGINE_CLOCK_PATH) as fh:
             d = json.load(fh)
     except (FileNotFoundError, ValueError):
         return {}
-    if not isinstance(d, dict) or d.get("key") != key:
-        return {}      # a different position: its clock does not carry over
+    if not isinstance(d, dict):
+        return {}
+    if "key" in d:                                  # the single-position file
+        return {d["key"]: d}
     return d
+
+
+def load_engine_clock(key: str) -> dict:
+    return _engine_clocks().get(key) or {}          # a different position: its clock does not carry over
 
 
 def save_engine_clock(key: str, rec: dict) -> None:
     try:
+        clocks = _engine_clocks()
+        clocks.pop(key, None)
+        clocks[key] = dict(rec, key=key)
+        clocks = dict(list(clocks.items())[-4:])     # only recent positions matter
         with open(ENGINE_CLOCK_PATH, "w") as fh:
-            json.dump(dict(rec, key=key), fh)
+            json.dump(clocks, fh)
     except Exception:
         logger.exception("Could not persist the engine stop clock -- the confirmation restarts.")

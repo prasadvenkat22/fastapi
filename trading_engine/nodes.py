@@ -1557,6 +1557,21 @@ def _pdhl_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
         return None
 
 
+def shown_take_profit(playbook: str, credit: bool, engine_tp: "float | None") -> "float | None":
+    """The take profit that applies to this position, for the Holding log line. None: it has no target.
+    The live models run to their own target; only other debit spreads use the engine's."""
+    if squeeze_live.is_squeeze_position(playbook):
+        return 100.0 * squeeze_live.squeeze_preview.TARGET
+    own = next((key for prefix, key in (("PULLBACK9", "TRADING_PULLBACK9_TAKE_PROFIT_PCT"),
+                                        ("ORB_D", "TRADING_ORB_TAKE_PROFIT_PCT"))
+                if playbook.startswith(prefix)), None)
+    if own:
+        return XR.opt_float(own, 0.0) or None
+    if pdhl_live.is_pdhl_position(playbook) or credit:
+        return None
+    return engine_tp
+
+
 def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -> dict:
     if os.path.exists(KILL_SWITCH_PATH):
         logger.warning("KILL_SWITCH.txt present — halting all algorithmic execution.")
@@ -1670,9 +1685,10 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "STOP_LOSS"
         else:
+            target = shown_take_profit(getattr(position, "playbook", "") or "", is_credit(position.strategy), engine_tp)
             logger.info("Holding %s at %+.1f%% (stop %+.0f%%%s)%s.",
                         position.strategy, return_pct, stop_pct,
-                        f", take-profit {engine_tp:+.0f}%" if engine_tp is not None else "",
+                        f", take-profit {target:+.0f}%" if target is not None else "",
                         f", QQQ {band['spot']:.2f} vs 20-SMA {band['mid']:.2f}" if band else "")
 
     # ---- Entry: live ORB (off by default), then the 1-minute band touch ----

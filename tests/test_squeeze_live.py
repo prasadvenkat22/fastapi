@@ -45,3 +45,25 @@ def test_entry_buys_one_contract(monkeypatch, tmp_path):
     pos = broker.get_open_position()
     assert (pos.quantity, pos.long_strike, pos.short_strike) == (1, 668.0, 670.0)
     assert nodes._squeeze_entry(broker, NOW, False, False) is None             # already holding
+
+
+def test_two_trades_a_day_then_no_more(monkeypatch, tmp_path):
+    import json
+    from trading_engine import position_recorder
+    journal = tmp_path / "trades.jsonl"
+    monkeypatch.setattr(position_recorder, "TRADES_PATH", str(journal))
+    monkeypatch.setattr(L, "STATE_PATH", str(tmp_path / "s.json"))
+    monkeypatch.setattr(S, "signal", lambda bars: True)
+    monkeypatch.setenv("TRADING_SQUEEZE_LIVE", "true")
+    monkeypatch.delenv("TRADING_SQUEEZE_MAX_TRADES", raising=False)
+
+    def row(kind, **kw):
+        return json.dumps({"t": "2026-12-23T16:00:00+00:00", "kind": kind, "playbook": L.PLAYBOOK, **kw}) + "\n"
+
+    journal.write_text(row("open", filled=False) + row("open", filled=True) + row("close", filled=True))
+    assert L.candidate(NOW, BARS, []) is not None                  # one filled trade; the unfilled try is free
+    with open(journal, "a") as fh:
+        fh.write(row("open", filled=True))
+    assert L.candidate(NOW, BARS, []) is None
+    monkeypatch.setenv("TRADING_SQUEEZE_MAX_TRADES", "0")
+    assert L.candidate(NOW, BARS, []) is not None

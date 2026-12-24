@@ -427,6 +427,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_PULLBACK9_BREAKEVEN_ARM_PCT", "Live model: breakeven after", G_ENGINE, "float", "0",
             "Once a 9-EMA pullback spread has been up this much, it is sold at the bid if it falls back to flat. The fill "
             "can be slightly below what was paid. 0 = off.", "%", 0, 200),
+    Setting("TRADING_SQUEEZE_MAX_TRADES", "Live squeeze: trades per day", G_ENGINE, "int", "2",
+            "Most squeeze entries in one day. Only filled orders count. It also stops after two losses. 0 = no limit.",
+            "", 0, 10),
     Setting("TRADING_SQUEEZE_LIVE", "Live squeeze (second model)", G_ENGINE, "bool", "false",
             "The 5-bar squeeze, 1 contract, $2 ATM debit vertical. SIGNAL: Bollinger inside Keltner (2.0 ATR) for five "
             "5-minute bars, then a close outside the band on the same side of VWAP, 10:30 to 14:30 ET. EXIT: +100%, back "
@@ -832,6 +835,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_PULLBACK9_CONTRACTS": ("qqq", 113, "Live model: contracts per trade"),
     "TRADING_PULLBACK9_TAKE_PROFIT_PCT": ("qqq", 111, "Live model: take profit"),
     "TRADING_PULLBACK9_BREAKEVEN_ARM_PCT": ("qqq", 112, "Live model: breakeven after"),
+    "TRADING_SQUEEZE_MAX_TRADES": ("qqq", 131, "Live squeeze: trades per day"),
     "TRADING_SQUEEZE_LIVE": ("qqq", 130, "Live squeeze (second model)"),
     "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 95, "Live PDHL: max spread price"),

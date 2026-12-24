@@ -427,10 +427,10 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_PULLBACK9_BREAKEVEN_ARM_PCT", "Live model: breakeven after", G_ENGINE, "float", "0",
             "Once a 9-EMA pullback spread has been up this much, it is sold at the bid if it falls back to flat. The fill "
             "can be slightly below what was paid. 0 = off.", "%", 0, 200),
-    Setting("TRADING_WIN_TO_CONTINUE", "Live models: trade again only after a win", G_ENGINE, "bool", "false",
-            "Each live model starts the day with one trade. A win unlocks its next one, up to its trades-per-day number; "
-            "a loss or a scratch ends that model's day. Each model counts only its own trades. Replaces the extra "
-            "trades after wins setting.", ""),
+    Setting("TRADING_WIN_TO_CONTINUE", "Live models: 3rd trade on only after a win", G_ENGINE, "bool", "false",
+            "Each live model may take two trades a day whatever the first one did. A third needs the second to have won, "
+            "a fourth needs the third to have won, up to its trades-per-day number. A breakeven exit is not a win. Each "
+            "model counts only its own trades. Replaces the extra trades after wins setting.", ""),
     Setting("TRADING_SQUEEZE_MAX_TRADES", "Live squeeze: trades per day", G_ENGINE, "int", "2",
             "Most squeeze entries in one day. Only filled orders count. It also stops after two losses. 0 = no limit.",
             "", 0, 10),
@@ -839,7 +839,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_PULLBACK9_CONTRACTS": ("qqq", 113, "Live model: contracts per trade"),
     "TRADING_PULLBACK9_TAKE_PROFIT_PCT": ("qqq", 111, "Live model: take profit"),
     "TRADING_PULLBACK9_BREAKEVEN_ARM_PCT": ("qqq", 112, "Live model: breakeven after"),
-    "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: trade again only after a win"),
+    "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: 3rd trade on only after a win"),
     "TRADING_SQUEEZE_MAX_TRADES": ("qqq", 131, "Live squeeze: trades per day"),
     "TRADING_SQUEEZE_LIVE": ("qqq", 130, "Live squeeze (second model)"),
     "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),

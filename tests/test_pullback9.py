@@ -84,13 +84,13 @@ def test_bonus_trades_unlock_only_after_the_first_trades_all_win(monkeypatch):
         assert P.daily_cap("2026-12-23", closes) == 2
 
 
-def test_win_to_continue_unlocks_one_trade_at_a_time(monkeypatch):
+def test_third_trade_on_needs_the_one_before_to_win(monkeypatch):
     monkeypatch.setenv("TRADING_WIN_TO_CONTINUE", "true")
     monkeypatch.setenv("TRADING_PULLBACK9_MAX_TRADES", "4")
     monkeypatch.setenv("TRADING_PULLBACK9_BONUS_TRADES", "2")          # ignored under this rule
     win, loss, flat = {"realized_dollars": 30.0}, {"realized_dollars": -25.0}, {"realized_dollars": 0.0}
-    for closes, cap in (([], 1), ([loss], 1), ([flat], 1), ([win], 2), ([win, loss], 2), ([win, win], 3),
-                        ([win, win, win], 4), ([win, win, win, win], 4)):
+    for closes, cap in (([], 2), ([loss], 2), ([win], 2), ([win, loss], 2), ([win, flat], 2), ([loss, win], 3),
+                        ([win, win], 3), ([loss, win, loss], 3), ([loss, win, win], 4), ([win, win, win, win], 4)):
         assert P.daily_cap("2026-12-23", closes) == cap, closes
 
 

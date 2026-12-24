@@ -4,7 +4,7 @@ OFF unless TRADING_SQUEEZE_LIVE=true. The signal is squeeze_preview.signal, so w
 Exits: +100%, breakeven after +25%, the -40% stop and the force close. One position in the engine at a time, so it enters
 only when nothing is held (the pullback model goes first). At most TRADING_SQUEEZE_MAX_TRADES (2) a day,
 and no new entry after two squeeze losses.
-With TRADING_WIN_TO_CONTINUE each further trade also needs the one before it to have won. Its trades are
+With TRADING_WIN_TO_CONTINUE the third and later trades also need the one before them to have won. Its trades are
 separate from the pullback model's count and unlock rule.
 
 EVIDENCE, THIN. Made live by the owner on 2026-12-23 before any real-quote trade had been logged.

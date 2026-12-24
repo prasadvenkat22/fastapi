@@ -119,19 +119,19 @@ def _closes(day: str, playbook: str = PLAYBOOK) -> list:
 
 
 def win_to_continue() -> bool:
-    """TRADING_WIN_TO_CONTINUE: each model takes another trade only after its previous one won."""
+    """TRADING_WIN_TO_CONTINUE: after the first two trades, another only after the previous one won."""
     return os.getenv("TRADING_WIN_TO_CONTINUE", "false").lower() == "true"
 
 
 def chain_cap(closes: list, limit: int) -> int:
-    """One trade, plus one for each win in a row from the day's first close, up to `limit` (0 = no limit).
-    A loss, a scratch or a missing dollar figure ends the chain."""
+    """Two trades whatever the first one did, plus one for each win in a row from the second close, up to `limit`
+    (0 = no limit). From the second close on, a loss, a scratch or a missing dollar figure ends the chain."""
     wins = 0
-    for r in closes:
+    for r in closes[1:]:
         if (r.get("realized_dollars") or 0) <= 0:
             break
         wins += 1
-    return min(wins + 1, limit) if limit > 0 else wins + 1
+    return min(wins + 2, limit) if limit > 0 else wins + 2
 
 
 def trades_taken(day: str, playbook: str = PLAYBOOK) -> int:

@@ -1612,6 +1612,11 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             logger.info("Pullback take-profit: %s at %+.1f%% — booking.", position.strategy, return_pct)
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "TAKE_PROFIT"
+        elif pullback9.ratchet_hit(getattr(position, "playbook", ""), peak, return_pct):
+            logger.info("Pullback ratchet: %s peaked %+.1f%% and is back to %+.1f%% — booking.",
+                        position.strategy, peak, return_pct)
+            broker.sell_all(position.underlying)
+            action, exit_reason = "SELL_ALL", "RATCHET"
         elif pullback9.breakeven_hit(getattr(position, "playbook", ""), peak, return_pct):
             logger.info("Pullback breakeven: %s peaked %+.1f%% and is back to %+.1f%% — booking.",
                         position.strategy, peak, return_pct)

@@ -104,3 +104,15 @@ def test_unfilled_tries_are_not_trades(monkeypatch, tmp_path):
     assert P.trades_taken("2026-12-23") == 0
     journal.write_text(json.dumps({**row, "filled": True}) + "\n")
     assert P.trades_taken("2026-12-23") == 1
+
+
+def test_pullback_ratchet_trails_the_peak_once_armed(monkeypatch):
+    from trading_engine import pullback9 as p
+    monkeypatch.setenv("TRADING_PULLBACK9_RATCHET_ARM_PCT", "40")
+    monkeypatch.setenv("TRADING_PULLBACK9_RATCHET_GIVEBACK_PCT", "30")
+    assert not p.ratchet_hit(p.PLAYBOOK, 55, 26)
+    assert p.ratchet_hit(p.PLAYBOOK, 55, 25)
+    assert not p.ratchet_hit(p.PLAYBOOK, 39, 2)           # not armed
+    assert not p.ratchet_hit("SQUEEZE:COIL5", 55, 0)
+    monkeypatch.setenv("TRADING_PULLBACK9_RATCHET_ARM_PCT", "0")
+    assert not p.ratchet_hit(p.PLAYBOOK, 55, 0)

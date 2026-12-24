@@ -65,6 +65,20 @@ def signals(bars: list, day: str, last_entry: dtime):
                 break
 
 
+def ratchet_hit(playbook: "str | None", peak_pct: "float | None", return_pct: float) -> bool:
+    """Once a pullback trade has been up TRADING_PULLBACK9_RATCHET_ARM_PCT, sell it on a give-back of
+    TRADING_PULLBACK9_RATCHET_GIVEBACK_PCT points from its best return. Off at 0."""
+    if not (playbook or "").startswith("PULLBACK9"):
+        return False
+    try:
+        arm = float(os.getenv("TRADING_PULLBACK9_RATCHET_ARM_PCT", "0"))
+        back = float(os.getenv("TRADING_PULLBACK9_RATCHET_GIVEBACK_PCT", "30"))
+    except ValueError:
+        return False
+    peak = max(peak_pct or 0.0, return_pct)
+    return arm > 0 and back > 0 and peak >= arm and return_pct <= peak - back
+
+
 def take_profit_hit(playbook: "str | None", return_pct: float) -> bool:
     """A pullback position at or above TRADING_PULLBACK9_TAKE_PROFIT_PCT. 0 = no take profit."""
     try:

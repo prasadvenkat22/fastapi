@@ -429,6 +429,13 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_PULLBACK9_BREAKEVEN_ARM_PCT", "Live model: breakeven after", G_ENGINE, "float", "0",
             "Once a 9-EMA pullback spread has been up this much, it is sold at the bid if it falls back to flat. The fill "
             "can be slightly below what was paid. 0 = off.", "%", 0, 200),
+    Setting("TRADING_PULLBACK9_RATCHET_ARM_PCT", "Live model: ratchet after", G_ENGINE, "float", "0",
+            "Once a 9-EMA pullback spread has been up this much, it is sold if it gives back the ratchet's points "
+            "from its best return. The floor rises with the peak: with 40 and 30, a peak of 55% sells at 25%. 0 = off.",
+            "%", 0, 200),
+    Setting("TRADING_PULLBACK9_RATCHET_GIVEBACK_PCT", "Live model: ratchet give-back", G_ENGINE, "float", "30",
+            "Points of return below the peak at which an armed ratchet sells. Checked each cycle, so a fast drop can "
+            "fill lower.", "%", 0, 100),
     Setting("TRADING_WIN_TO_CONTINUE", "Live models: 3rd trade on only after a win", G_ENGINE, "bool", "false",
             "Each live model may take two trades a day whatever the first one did. A third needs the second to have won, "
             "a fourth needs the third to have won, up to its trades-per-day number. A breakeven exit is not a win. Each "
@@ -858,6 +865,8 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_SQUEEZE_LIVE": ("qqq", 130, "Live squeeze (second model)"),
     "TRADING_SQUEEZE_RATCHET_ARM_PCT": ("qqq", 132, "Live squeeze: ratchet after"),
     "TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT": ("qqq", 133, "Live squeeze: ratchet give-back"),
+    "TRADING_PULLBACK9_RATCHET_ARM_PCT": ("qqq", 116, "Live model: ratchet after"),
+    "TRADING_PULLBACK9_RATCHET_GIVEBACK_PCT": ("qqq", 117, "Live model: ratchet give-back"),
     "TRADING_SIDE_BY_SIDE": ("qqq", 115, "Live models: run side by side"),
     "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 95, "Live PDHL: max spread price"),

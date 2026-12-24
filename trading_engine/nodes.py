@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from GENAI.vector_stores import VoyageEmbeddings
 
-from . import tradier_orders
+from . import market_calendar, tradier_orders
 from .breadth_history import RECENT_WINDOW_MINUTES, record_and_summarize
 from .equity import (MAX_CONSECUTIVE_LOSSES, blocked_direction, consecutive_losses_today,
                      current_equity, entry_cap_reached, win_pause_active, midday_pause_active)
@@ -1226,7 +1226,11 @@ def _is_within_opening_warmup() -> bool:
     return (now_est.hour, now_est.minute) < (MARKET_OPEN_HOUR, MARKET_OPEN_MINUTE + WARMUP_MINUTES)
 
 
-def is_past_force_close(hour: int = None, minute: int = None) -> bool:
+# On a half day the session ends at 13:00, hours before the configured cutoff.
+EARLY_CLOSE_BUFFER_MINUTES = 15
+
+
+def is_past_force_close(hour: int = None, minute: int = None, now: "datetime | None" = None) -> bool:
     """Hard close-out cutoff, independent of P&L — QQQ options expire at
     today's close, so any open spread must be flattened before then rather
     than allowed to ride into expiration (assignment/pin risk on the short
@@ -1239,8 +1243,13 @@ def is_past_force_close(hour: int = None, minute: int = None) -> bool:
     there is more open profit to protect."""
     hour = FORCE_CLOSE_HOUR if hour is None else hour
     minute = FORCE_CLOSE_MINUTE if minute is None else minute
-    now_est = datetime.now(ZoneInfo("America/New_York"))
-    return (now_est.hour, now_est.minute) >= (hour, minute)
+    now_est = now or datetime.now(ZoneInfo("America/New_York"))
+    close = market_calendar.close_time_for(now_est.date())
+    early = close.hour * 60 + close.minute - EARLY_CLOSE_BUFFER_MINUTES      # 15:45 on an ordinary day
+    cutoff = hour * 60 + minute
+    if close < market_calendar.REGULAR_CLOSE:
+        cutoff = min(cutoff, early)
+    return now_est.hour * 60 + now_est.minute >= cutoff
 
 
 def _qqq_news_verdict() -> "str | None":
@@ -1689,7 +1698,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
     may_reenter = position is None or exit_reason in ("TAKE_PROFIT", "PROFIT_LOCK")
     entry_window = window_for()
     if (broker.get_open_position() is None and may_reenter and not in_warmup
-            and slot != "squeeze" and not no_entry
+            and slot != "squeeze" and not no_entry and not force_close
             and entry_window is not None):
         tier, bullish = None, False
         tb = _band_touch()

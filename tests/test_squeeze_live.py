@@ -67,3 +67,21 @@ def test_two_trades_a_day_then_no_more(monkeypatch, tmp_path):
     assert L.candidate(NOW, BARS, []) is None
     monkeypatch.setenv("TRADING_SQUEEZE_MAX_TRADES", "0")
     assert L.candidate(NOW, BARS, []) is not None
+
+
+def test_ratchet_trails_the_peak_once_armed(monkeypatch):
+    from trading_engine import squeeze_live as sl
+    monkeypatch.setenv("TRADING_SQUEEZE_RATCHET_ARM_PCT", "50")
+    monkeypatch.setenv("TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT", "20")
+    assert sl.exit_reason(sl.PLAYBOOK, 71, 90) is None
+    assert sl.exit_reason(sl.PLAYBOOK, 70, 90) == "SQUEEZE_RATCHET"
+    assert sl.exit_reason(sl.PLAYBOOK, 0, 90) == "SQUEEZE_RATCHET"       # a gap straight back still sells
+    assert sl.exit_reason(sl.PLAYBOOK, 20, 49) is None                   # not armed
+    assert sl.exit_reason(sl.PLAYBOOK, 100, 100) == "SQUEEZE_TARGET"
+    assert sl.exit_reason("PULLBACK9:TREND", 10, 90) is None
+
+
+def test_ratchet_is_off_by_default(monkeypatch):
+    from trading_engine import squeeze_live as sl
+    monkeypatch.delenv("TRADING_SQUEEZE_RATCHET_ARM_PCT", raising=False)
+    assert sl.exit_reason(sl.PLAYBOOK, 40, 90) is None

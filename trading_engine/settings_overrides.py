@@ -438,6 +438,13 @@ REGISTRY: tuple[Setting, ...] = (
             "own spread beside the pullback's, each with its own exits, so up to two spreads are open and both can "
             "be in the same direction. An entry that would buy the option the other spread sold, or sell the one it "
             "bought, is skipped. One entry order a cycle. Needs buying power for both.", ""),
+    Setting("TRADING_SQUEEZE_RATCHET_ARM_PCT", "Live squeeze: ratchet after", G_ENGINE, "float", "0",
+            "Once a squeeze spread has been up this much, it is sold if it gives back the ratchet's points from its "
+            "best return. The floor rises with the peak: with 50 and 20, a peak of 90% sells at 70%. 0 = off.",
+            "%", 0, 200),
+    Setting("TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT", "Live squeeze: ratchet give-back", G_ENGINE, "float", "20",
+            "Points of return below the peak at which an armed ratchet sells. Checked each cycle, so a fast drop can "
+            "fill lower.", "%", 0, 100),
     Setting("TRADING_SQUEEZE_MAX_TRADES", "Live squeeze: trades per day", G_ENGINE, "int", "2",
             "Most squeeze entries in one day. Only filled orders count. It also stops after two losses. 0 = no limit.",
             "", 0, 10),
@@ -849,6 +856,8 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: 3rd trade on only after a win"),
     "TRADING_SQUEEZE_MAX_TRADES": ("qqq", 131, "Live squeeze: trades per day"),
     "TRADING_SQUEEZE_LIVE": ("qqq", 130, "Live squeeze (second model)"),
+    "TRADING_SQUEEZE_RATCHET_ARM_PCT": ("qqq", 132, "Live squeeze: ratchet after"),
+    "TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT": ("qqq", 133, "Live squeeze: ratchet give-back"),
     "TRADING_SIDE_BY_SIDE": ("qqq", 115, "Live models: run side by side"),
     "TRADING_PDHL_LIVE": ("qqq", 94, "Live PDHL (prior-day high/low)"),
     "TRADING_PDHL_LIVE_MAX_DEBIT": ("qqq", 95, "Live PDHL: max spread price"),

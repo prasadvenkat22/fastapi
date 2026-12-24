@@ -38,12 +38,28 @@ def stop_pct() -> float:
     return -100.0 * squeeze_preview.STOP
 
 
+def ratchet_level(peak_pct: float) -> "float | None":
+    """The return a ratcheted squeeze trade is sold at, or None while unarmed or off: once up
+    TRADING_SQUEEZE_RATCHET_ARM_PCT, TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT points below the best return seen."""
+    try:
+        arm = float(os.getenv("TRADING_SQUEEZE_RATCHET_ARM_PCT", "0"))
+        back = float(os.getenv("TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT", "20"))
+    except ValueError:
+        return None
+    if arm <= 0 or back <= 0 or peak_pct < arm:
+        return None
+    return peak_pct - back
+
+
 def exit_reason(playbook: "str | None", return_pct: float, peak_pct: "float | None") -> "str | None":
-    """Target or breakeven for a squeeze position. The percentage stop and force close are the engine's."""
+    """Target, ratchet or breakeven for a squeeze position. The percentage stop and force close are the engine's."""
     if not is_squeeze_position(playbook):
         return None
     if return_pct >= 100.0 * squeeze_preview.TARGET:
         return "SQUEEZE_TARGET"
+    level = ratchet_level(max(peak_pct or 0.0, return_pct))
+    if level is not None and return_pct <= level:
+        return "SQUEEZE_RATCHET"
     if max(peak_pct or 0.0, return_pct) >= 100.0 * squeeze_preview.ARM and return_pct <= 0:
         return "SQUEEZE_BREAKEVEN"
     return None

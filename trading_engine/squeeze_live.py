@@ -3,7 +3,8 @@
 OFF unless TRADING_SQUEEZE_LIVE=true. The signal is squeeze_preview.signal, so what trades is what the forward test logs.
 Exits: +100%, breakeven after +25%, the -40% stop and the force close. One position in the engine at a time, so it enters
 only when nothing is held (the pullback model goes first). At most TRADING_SQUEEZE_MAX_TRADES (2) a day,
-and no new entry after two squeeze losses. Its trades are
+and no new entry after two squeeze losses.
+With TRADING_WIN_TO_CONTINUE each further trade also needs the one before it to have won. Its trades are
 separate from the pullback model's count and unlock rule.
 
 EVIDENCE, THIN. Made live by the owner on 2026-12-23 before any real-quote trade had been logged.
@@ -56,27 +57,6 @@ def max_trades() -> int:
         return 2
 
 
-def trades_taken(day: str) -> int:
-    """Squeeze trades already done on `day`, from the trade journal. An entry that never filled does not count: it
-    wrote no filled open and has no close."""
-    from .position_recorder import TRADES_PATH
-    opens = closes = 0
-    try:
-        with open(TRADES_PATH, encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    r = json.loads(line)
-                except ValueError:
-                    continue
-                if r.get("playbook") != PLAYBOOK or str(r.get("t", ""))[:10] != day:
-                    continue
-                opens += r.get("kind") == "open" and bool(r.get("filled"))
-                closes += r.get("kind") == "close" and not r.get("rejected")
-    except OSError:
-        return 0
-    return max(opens, closes)
-
-
 def _state(day: str) -> dict:
     try:
         with open(STATE_PATH, encoding="utf-8") as fh:
@@ -102,7 +82,8 @@ def candidate(now: datetime, bars: "list | None" = None, closes: "list | None" =
     done = pullback9._closes(day, PLAYBOOK) if closes is None else closes
     if sum((r.get("realized_dollars") or 0) < 0 for r in done) >= MAX_LOSSES:
         return None
-    if 0 < max_trades() <= trades_taken(day):
+    cap = pullback9.chain_cap(done, max_trades()) if pullback9.win_to_continue() else max_trades()
+    if cap > 0 and pullback9.trades_taken(day, PLAYBOOK) >= cap:
         return None
     bars = pullback9._bars(now) if bars is None else bars
     if not bars or not timedelta(0) <= now.replace(tzinfo=None) - squeeze_preview._end(bars[-1]) <= timedelta(minutes=4):

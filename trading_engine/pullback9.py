@@ -118,9 +118,49 @@ def _closes(day: str, playbook: str = PLAYBOOK) -> list:
     return out
 
 
+def win_to_continue() -> bool:
+    """TRADING_WIN_TO_CONTINUE: each model takes another trade only after its previous one won."""
+    return os.getenv("TRADING_WIN_TO_CONTINUE", "false").lower() == "true"
+
+
+def chain_cap(closes: list, limit: int) -> int:
+    """One trade, plus one for each win in a row from the day's first close, up to `limit` (0 = no limit).
+    A loss, a scratch or a missing dollar figure ends the chain."""
+    wins = 0
+    for r in closes:
+        if (r.get("realized_dollars") or 0) <= 0:
+            break
+        wins += 1
+    return min(wins + 1, limit) if limit > 0 else wins + 1
+
+
+def trades_taken(day: str, playbook: str = PLAYBOOK) -> int:
+    """Trades a model has actually done on `day`, from the trade journal. An entry that never filled does not count:
+    it wrote no filled open and has no close."""
+    import json
+    from .position_recorder import TRADES_PATH
+    opens = closes = 0
+    try:
+        with open(TRADES_PATH, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("playbook") != playbook or str(r.get("t", ""))[:10] != day:
+                    continue
+                opens += r.get("kind") == "open" and bool(r.get("filled"))
+                closes += r.get("kind") == "close" and not r.get("rejected")
+    except OSError:
+        return 0
+    return max(opens, closes)
+
+
 def daily_cap(day: str, closes: "list | None" = None) -> int:
     """Entries allowed on `day` (0 = no limit): max_trades(), plus the bonus entries only when every one of those first
     trades has closed with a profit. Anything unknown (no journal row, no dollar figure) leaves the bonus locked."""
+    if win_to_continue():                     # replaces the bonus rule
+        return chain_cap(_closes(day) if closes is None else closes, max_trades())
     base, extra = max_trades(), bonus_trades()
     if base <= 0 or extra <= 0:
         return base

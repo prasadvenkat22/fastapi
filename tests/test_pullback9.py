@@ -82,3 +82,25 @@ def test_bonus_trades_unlock_only_after_the_first_trades_all_win(monkeypatch):
     assert P.daily_cap("2026-12-23", [win, win, loss]) == 4              # only the first two decide
     for closes in ([], [win], [win, loss], [loss, win], [win, {"realized_dollars": None}]):
         assert P.daily_cap("2026-12-23", closes) == 2
+
+
+def test_win_to_continue_unlocks_one_trade_at_a_time(monkeypatch):
+    monkeypatch.setenv("TRADING_WIN_TO_CONTINUE", "true")
+    monkeypatch.setenv("TRADING_PULLBACK9_MAX_TRADES", "4")
+    monkeypatch.setenv("TRADING_PULLBACK9_BONUS_TRADES", "2")          # ignored under this rule
+    win, loss, flat = {"realized_dollars": 30.0}, {"realized_dollars": -25.0}, {"realized_dollars": 0.0}
+    for closes, cap in (([], 1), ([loss], 1), ([flat], 1), ([win], 2), ([win, loss], 2), ([win, win], 3),
+                        ([win, win, win], 4), ([win, win, win, win], 4)):
+        assert P.daily_cap("2026-12-23", closes) == cap, closes
+
+
+def test_unfilled_tries_are_not_trades(monkeypatch, tmp_path):
+    import json
+    from trading_engine import position_recorder
+    journal = tmp_path / "trades.jsonl"
+    monkeypatch.setattr(position_recorder, "TRADES_PATH", str(journal))
+    row = {"t": "2026-12-23T16:00:00+00:00", "kind": "open", "playbook": P.PLAYBOOK}
+    journal.write_text(json.dumps({**row, "filled": False}) + "\n")
+    assert P.trades_taken("2026-12-23") == 0
+    journal.write_text(json.dumps({**row, "filled": True}) + "\n")
+    assert P.trades_taken("2026-12-23") == 1

@@ -148,7 +148,12 @@ def candidate(now: datetime, enabled: "bool | None" = None, preview_state: "dict
         day = now.strftime("%Y-%m-%d")
         st = live_state if live_state is not None else load_state(day)
         cap = pullback9.daily_cap(day)
-        if cap > 0 and st.get("count", 0) >= cap:
+        taken = st.get("count", 0)                      # order attempts
+        if pullback9.win_to_continue():                 # here an unfilled try must not use up the trade
+            if taken >= 3 * max(pullback9.max_trades(), 1):
+                return None                             # backstop if the journal stops being written
+            taken = pullback9.trades_taken(day)
+        if cap > 0 and taken >= cap:
             return None
         sig = pullback9.candidate(now, LAST_ENTRY, after=st.get("bar"))
         return None if sig is None else dict(sig, playbook=pullback9.PLAYBOOK)

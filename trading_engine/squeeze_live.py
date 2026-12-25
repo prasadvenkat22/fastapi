@@ -48,6 +48,14 @@ def entry_extra(playbook: "str | None") -> float:
         return 0.0
 
 
+def contracts() -> int:
+    """Spreads per squeeze entry (TRADING_SQUEEZE_CONTRACTS, default 1). Anything unreadable or below 1 is 1."""
+    try:
+        return max(1, int(float(os.getenv("TRADING_SQUEEZE_CONTRACTS", str(CONTRACTS)))))
+    except ValueError:
+        return CONTRACTS
+
+
 def ratchet_level(peak_pct: float) -> "float | None":
     """The return a ratcheted squeeze trade is sold at, or None while unarmed or off: once up
     TRADING_SQUEEZE_RATCHET_ARM_PCT, TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT points below the best return seen."""

@@ -455,6 +455,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_SQUEEZE_ENTRY_EXTRA", "Live squeeze: pay above the ask", G_ENGINE, "float", "0",
             "If the squeeze entry does not fill at the mid, its second and last price is this far above the ask. "
             "0 = stop at the ask.", "$", 0, 0.10),
+    Setting("TRADING_SQUEEZE_CONTRACTS", "Live squeeze: contracts per trade", G_ENGINE, "int", "1",
+            "Spreads bought on each squeeze entry. Each one adds the same gain and loss again. Fewer are bought "
+            "if buying power covers fewer.", "", 1, 10),
     Setting("TRADING_SQUEEZE_MAX_TRADES", "Live squeeze: trades per day", G_ENGINE, "int", "2",
             "Most squeeze entries in one day. Only filled orders count. It also stops after two losses. 0 = no limit.",
             "", 0, 10),
@@ -864,6 +867,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_PULLBACK9_TAKE_PROFIT_PCT": ("qqq", 111, "Live model: take profit"),
     "TRADING_PULLBACK9_BREAKEVEN_ARM_PCT": ("qqq", 112, "Live model: breakeven after"),
     "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: 3rd trade on only after a win"),
+    "TRADING_SQUEEZE_CONTRACTS": ("qqq", 135, "Live squeeze: contracts per trade"),
     "TRADING_SQUEEZE_ENTRY_EXTRA": ("qqq", 134, "Live squeeze: pay above the ask"),
     "TRADING_SQUEEZE_MAX_TRADES": ("qqq", 131, "Live squeeze: trades per day"),
     "TRADING_SQUEEZE_LIVE": ("qqq", 130, "Live squeeze (second model)"),

@@ -436,8 +436,13 @@ def work_vertical(underlying: str, expiry: "date | str", call_put: str,
         # 1-lot vertical reports 2. Taken at face value it doubled the engine's
         # position row on 2026-10-05 (756/754 x1 booked as x2), and every close
         # for 2 was rejected as "more than your current long position".
+        # Each leg reports its own count, so one spread of two is not read as two.
+        legs = st.get("leg") or []
         raw_done = int(float(st.get("exec_quantity") or 0))
-        done = raw_done // 2 if raw_done > quantity else raw_done
+        if legs:
+            done = min(int(float(leg.get("exec_quantity") or 0)) for leg in legs)
+        else:
+            done = raw_done // 2 if raw_done > quantity else raw_done
         done = min(max(done, 0), quantity)
         if status in _FILLED or done > 0:
             fill = abs(float(st.get("avg_fill_price") or px))

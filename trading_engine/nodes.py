@@ -1453,7 +1453,7 @@ def _orb_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
 
 
 def _squeeze_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
-    """Open the live squeeze trade, 1 contract, if every guard passes. Returns (action, playbook) or None. Never raises."""
+    """Open the live squeeze trade if every guard passes. Returns (action, playbook) or None. Never raises."""
     try:
         if not squeeze_live.enabled() or in_warmup or halt or broker.get_open_position() is not None \
                 or not tradier_orders.LIVE_ORDERS:
@@ -1481,7 +1481,7 @@ def _squeeze_entry(broker, now, in_warmup: bool, halt: bool) -> "tuple | None":
             logger.info("Squeeze live: the %.0f/%.0f spread asks $%.2f, above the $%.2f cap — no entry.",
                         long_strike, short_strike, net_debit, orb_live.max_debit())
             return None
-        quantity = cap_to_buying_power(squeeze_live.CONTRACTS, net_debit * 100)
+        quantity = cap_to_buying_power(squeeze_live.contracts(), net_debit * 100)
         if quantity < 1:
             logger.info("Squeeze live: buying power does not cover one $%.0f spread — no entry.", net_debit * 100)
             return None

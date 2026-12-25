@@ -38,6 +38,16 @@ def stop_pct() -> float:
     return -100.0 * squeeze_preview.STOP
 
 
+def entry_extra(playbook: "str | None") -> float:
+    """Dollars above the ask a squeeze entry may pay (TRADING_SQUEEZE_ENTRY_EXTRA), at most 0.10. 0 for other models."""
+    if not is_squeeze_position(playbook):
+        return 0.0
+    try:
+        return min(max(float(os.getenv("TRADING_SQUEEZE_ENTRY_EXTRA", "0")), 0.0), 0.10)
+    except ValueError:
+        return 0.0
+
+
 def ratchet_level(peak_pct: float) -> "float | None":
     """The return a ratcheted squeeze trade is sold at, or None while unarmed or off: once up
     TRADING_SQUEEZE_RATCHET_ARM_PCT, TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT points below the best return seen."""

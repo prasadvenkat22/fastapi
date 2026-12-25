@@ -370,7 +370,7 @@ def mid_ladder(mid: float, natural: float, step: float, max_steps: int) -> list:
 def work_vertical(underlying: str, expiry: "date | str", call_put: str,
                   long_strike: float, short_strike: float, quantity: int,
                   opening: bool, mid: float, natural: float, is_credit: bool,
-                  fallback_natural: bool, sleep=None, clock=None) -> dict:
+                  fallback_natural: bool, sleep=None, clock=None, chase: float = 0.0) -> dict:
     """Post at the mid, step toward the natural, and report what filled.
 
     Returns the last broker answer plus: filled (bool), fill_price (net,
@@ -379,6 +379,9 @@ def work_vertical(underlying: str, expiry: "date | str", call_put: str,
     go out); without it an unfilled ladder is cancelled and comes back
     {"status": "refused", "reason": "not_filled_at_mid"} (an entry that
     did not fill is simply not taken).
+
+    chase > 0 (a debit entry): after the mid, one last price that many dollars
+    above the natural, so a quote that ticks up while the order rests still fills.
     """
     import time as _t
     sleep = sleep or _t.sleep
@@ -386,6 +389,9 @@ def work_vertical(underlying: str, expiry: "date | str", call_put: str,
     steps = MID_ENTRY_MAX_STEPS if opening else MID_MAX_STEPS
     wait = MID_ENTRY_WAIT_SECONDS if opening else MID_STEP_SECONDS
     prices = mid_ladder(mid, natural, MID_STEP, steps)
+    if chase > 0 and opening and not is_credit:
+        # Two prices only, so the last one is still inside MID_BUDGET_SECONDS.
+        prices = sorted({prices[0], round(natural + chase, 2)})
     if fallback_natural and abs(prices[-1] - round(natural, 2)) > 1e-9:
         prices.append(round(natural, 2))
     started = clock()

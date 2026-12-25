@@ -181,6 +181,7 @@ def _route_order(position_like, quantity: int, opening: bool, limit_price: float
                     quantity=quantity, opening=opening, mid=pq[0], natural=pq[1],
                     is_credit=is_credit(position_like.strategy),
                     fallback_natural=(not opening) and tradier_orders.MID_EXIT_FALLBACK,
+                    chase=squeeze_live.entry_extra(label) if opening else 0.0,
                 )
                 logger.info("Order [%s] %s worked from mid %.3f (natural %.3f): %s", label,
                             "OPEN" if opening else "CLOSE", pq[0], pq[1], result)

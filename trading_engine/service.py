@@ -457,6 +457,8 @@ def _collides(new, others: list) -> "object | None":
 
 async def execute_and_persist_cycle(db: Session) -> TradingState:
     """One cycle. Side by side, the main slot runs first and the squeeze slot second, each managing its own row."""
+    if tradier_orders.LIVE_ORDERS:      # before any entry: a late fill counts toward the next trade
+        position_recorder.settle_closes(tradier_orders.order_status)
     rows = db.query(OpenPosition).all()
     # Two rows are still managed separately if the switch is turned off while both are open.
     if not side_by_side() and len(rows) <= 1:
@@ -701,7 +703,7 @@ async def _cycle(db: Session, open_row, slot: "str | None" = None, base: "Tradin
             open_row, final_state.get("exit_reason"), pre_close_current_value, market_quote, exit_value,
             bool(order_result and order_result.get("filled") is True), pre_close_return_pct,
             open_row.peak_return_pct, per_spread * open_row.quantity * 100,
-            rejected=rejected)
+            rejected=rejected, order_id=(order_result or {}).get("id"))
         if rejected:
             logger.error(
                 "EXIT REJECTED [%s]: %s %s/%s x%d is STILL OPEN. Nothing booked, "

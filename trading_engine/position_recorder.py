@@ -92,7 +92,7 @@ def record_open(position, decision_price, fill_price, filled: bool, quote: "dict
 
 
 def record_close(row, reason, mark, quote: "dict | None", fill_price, filled: bool,
-                 return_pct, peak_pct, realized_dollars, rejected: bool = False) -> None:
+                 return_pct, peak_pct, realized_dollars, rejected: bool = False, order_id=None) -> None:
     """The exit: what the rule saw (mark, bid) against what the broker paid. Never raises."""
     if not ENABLED or row is None:
         return
@@ -105,6 +105,57 @@ def record_close(row, reason, mark, quote: "dict | None", fill_price, filled: bo
             "fill_vs_bid": None if (bid is None or fill_price is None) else _num(float(fill_price) - float(bid)),
             "fill_vs_mark": None if (mark is None or fill_price is None) else _num(float(fill_price) - float(mark)),
             "return_pct_at_decision": _num(return_pct, 2), "peak_pct": _num(peak_pct, 2),
-            "realized_dollars": _num(realized_dollars, 2), "held_min": _minutes_held(row)})
+            "realized_dollars": _num(realized_dollars, 2), "held_min": _minutes_held(row),
+            **({"order_id": order_id} if order_id and not filled else {})})
     except Exception:
         logger.debug("Trade recorder skipped a close.", exc_info=True)
+
+
+def settle_closes(order_status, day: "str | None" = None) -> int:
+    """Today's closes booked before the broker confirmed them: ask again and record the real fill.
+
+    A sale that fills after the few seconds the close path waits was left filled=false
+    at the limit price, so it did not count toward the next trade (2026-12-28: filled
+    at 1.01, booked unfilled at 0.97). order_status(order_id) is the broker read.
+    Returns how many rows were corrected. Never raises.
+    """
+    day = day or _now()[:10]
+    try:
+        with open(TRADES_PATH, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        fixed = 0
+        for i, line in enumerate(lines):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if (r.get("kind") != "close" or r.get("filled") or r.get("rejected") or not r.get("order_id")
+                    or not str(r.get("t", "")).startswith(day)):
+                continue
+            try:
+                order = order_status(r["order_id"])
+                price = abs(float(order.get("avg_fill_price") or 0))
+            except Exception:
+                logger.warning("Could not re-read order %s.", r["order_id"], exc_info=True)
+                continue
+            if str(order.get("status", "")).lower() != "filled" or price <= 0:
+                continue
+            sign = -1 if "CREDIT" in str(r.get("strategy", "")) else 1
+            r.update(filled=True, fill_price=_num(price),
+                     realized_dollars=_num(sign * (price - float(r["entry"])) * float(r["qty"]) * 100, 2))
+            bid = (r.get("quote") or {}).get("bid")
+            r["fill_vs_bid"] = None if bid is None else _num(price - float(bid))
+            r["fill_vs_mark"] = None if r.get("mark") is None else _num(price - float(r["mark"]))
+            lines[i] = json.dumps(r)
+            fixed += 1
+            logger.info("Close order %s confirmed filled at %.2f — trade log corrected.", r["order_id"], price)
+        if fixed:
+            with open(TRADES_PATH + ".tmp", "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+            os.replace(TRADES_PATH + ".tmp", TRADES_PATH)
+        return fixed
+    except FileNotFoundError:
+        return 0
+    except Exception:
+        logger.exception("Could not settle unconfirmed closes.")
+        return 0

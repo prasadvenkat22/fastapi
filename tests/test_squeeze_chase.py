@@ -22,9 +22,9 @@ def test_without_chase_the_ladder_stops_at_the_ask(monkeypatch):
     assert sent == [0.52, 0.53] and out["reason"] == "not_filled_at_mid"
 
 
-def test_chase_sends_the_mid_then_above_the_ask_within_the_time_limit(monkeypatch):
+def test_chase_sends_one_limit_above_the_ask_at_once(monkeypatch):
     sent, _ = _run(monkeypatch, 0.03)
-    assert sent == [0.52, 0.56]
+    assert sent == [0.56]
 
 
 def test_only_the_squeeze_gets_it_and_it_is_capped(monkeypatch):

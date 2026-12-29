@@ -453,8 +453,8 @@ REGISTRY: tuple[Setting, ...] = (
             "Points of return below the peak at which an armed ratchet sells. Checked each cycle, so a fast drop can "
             "fill lower.", "%", 0, 100),
     Setting("TRADING_SQUEEZE_ENTRY_EXTRA", "Live squeeze: pay above the ask", G_ENGINE, "float", "0",
-            "If the squeeze entry does not fill at the mid, its second and last price is this far above the ask. "
-            "0 = stop at the ask.", "$", 0, 0.10),
+            "The squeeze entry is sent at once, as a limit this far above the ask, and fills at the best price offered. "
+            "0 = start at the mid and stop at the ask.", "$", 0, 0.10),
     Setting("TRADING_SQUEEZE_CONTRACTS", "Live squeeze: contracts per trade", G_ENGINE, "int", "1",
             "Spreads bought on each squeeze entry. Each one adds the same gain and loss again. Fewer are bought "
             "if buying power covers fewer.", "", 1, 10),

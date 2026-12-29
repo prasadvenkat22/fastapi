@@ -380,8 +380,9 @@ def work_vertical(underlying: str, expiry: "date | str", call_put: str,
     {"status": "refused", "reason": "not_filled_at_mid"} (an entry that
     did not fill is simply not taken).
 
-    chase > 0 (a debit entry): after the mid, one last price that many dollars
-    above the natural, so a quote that ticks up while the order rests still fills.
+    chase > 0 (a debit entry): skip the mid and send one limit that many dollars
+    above the natural. It fills at the best price on offer; waiting at the mid
+    first lost breakouts (2026-12-28).
     """
     import time as _t
     sleep = sleep or _t.sleep
@@ -390,8 +391,7 @@ def work_vertical(underlying: str, expiry: "date | str", call_put: str,
     wait = MID_ENTRY_WAIT_SECONDS if opening else MID_STEP_SECONDS
     prices = mid_ladder(mid, natural, MID_STEP, steps)
     if chase > 0 and opening and not is_credit:
-        # Two prices only, so the last one is still inside MID_BUDGET_SECONDS.
-        prices = sorted({prices[0], round(natural + chase, 2)})
+        prices = [round(natural + chase, 2)]
     if fallback_natural and abs(prices[-1] - round(natural, 2)) > 1e-9:
         prices.append(round(natural, 2))
     started = clock()

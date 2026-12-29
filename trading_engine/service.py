@@ -456,7 +456,7 @@ def _collides(new, others: list) -> "object | None":
 
 
 async def execute_and_persist_cycle(db: Session) -> TradingState:
-    """One cycle. Side by side, the main slot runs first and the squeeze slot second, each managing its own row."""
+    """One cycle. Side by side, each slot manages its own row; a held spread is checked before the other slot may enter."""
     if tradier_orders.LIVE_ORDERS:      # before any entry: a late fill counts toward the next trade
         position_recorder.settle_closes(tradier_orders.order_status)
     rows = db.query(OpenPosition).all()
@@ -464,12 +464,19 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
     if not side_by_side() and len(rows) <= 1:
         state = await _cycle(db, rows[0] if rows else None)
     else:
-        state = await _cycle(db, _row_for(rows, "main"), slot="main")
+        # The slot holding a spread goes first. An entry order can rest for many
+        # seconds, and the other slot's stop must not wait behind it.
+        order = ["main", "squeeze"]
+        if _row_for(rows, "squeeze") is not None and _row_for(rows, "main") is None:
+            order.reverse()
+        state = await _cycle(db, _row_for(rows, order[0]), slot=order[0],
+                             no_entry=order[0] == "squeeze" and not side_by_side())
         acted = bool(state.get("exit_reason")) or str(state.get("execution_status", "")).startswith("BUY")
-        second = await _cycle(db, _row_for(db.query(OpenPosition).all(), "squeeze"), slot="squeeze",
-                              base=state, no_entry=acted or not side_by_side())   # one entry order a cycle
+        second = await _cycle(db, _row_for(db.query(OpenPosition).all(), order[1]), slot=order[1], base=state,
+                              # one entry order a cycle
+                              no_entry=acted or (order[1] == "squeeze" and not side_by_side()))
         if second.get("exit_reason") or str(second.get("execution_status", "")).startswith("BUY"):
-            logger.info("Squeeze slot: action=%s exit=%s", second.get("execution_status"),
+            logger.info("%s slot: action=%s exit=%s", order[1].capitalize(), second.get("execution_status"),
                         second.get("exit_reason") or "-")
             if not acted:
                 state = second

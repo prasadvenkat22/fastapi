@@ -88,7 +88,7 @@ def test_pullback_opens_while_the_squeeze_holds(engine):
     plan["main"] = (PB, 699.0, 701.0)
     run(db)
     assert sorted(r.playbook for r in db.rows) == [PB, SQ]
-    assert seen == [("main", None, False), ("squeeze", SQ, True)]
+    assert seen == [("squeeze", SQ, False), ("main", None, False)]     # the held spread is checked first
 
 
 def test_each_slot_closes_only_its_own_row(engine):
@@ -166,3 +166,19 @@ def test_each_slot_enters_only_its_own_models(monkeypatch, tmp_path, slot, no_en
     broker.slot, broker.no_entry = slot, no_entry
     nodes.execution_risk_agent({}, broker=broker)
     assert called == expected
+
+
+def test_a_held_squeeze_is_checked_before_the_pullback_may_order(engine):
+    """An entry order rests for seconds, so the slot holding a spread runs first."""
+    plan, seen = engine
+    plan["main"] = (PB, 682.0, 684.0)
+    db = DB(row(SQ, 690.0, 692.0))
+    asyncio.run(service.execute_and_persist_cycle(db))
+    assert [s[0] for s in seen] == ["squeeze", "main"]
+    assert sorted(r.playbook for r in db.rows) == sorted([SQ, PB])
+
+
+def test_a_held_pullback_is_still_checked_first(engine):
+    _, seen = engine
+    asyncio.run(service.execute_and_persist_cycle(DB(row(PB, 682.0, 684.0))))
+    assert [s[0] for s in seen] == ["main", "squeeze"]

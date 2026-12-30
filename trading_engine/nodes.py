@@ -10,7 +10,7 @@ entry since the old tier ladder and its windows were retired (section 261).
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List
 from zoneinfo import ZoneInfo
 
@@ -141,6 +141,71 @@ BAND_TOUCH_SD = float(os.getenv("TRADING_BAND_TOUCH_SD", "2.5") or 2.5)
 BAND_TOUCH_SD_HI = float(os.getenv("TRADING_BAND_TOUCH_SD_HI", "3") or 0)
 BAND_TOUCH_VOL_PCT = float(os.getenv("TRADING_BAND_TOUCH_VOL_PCT", "0.35") or 0)
 BAND_TOUCH_VOL_BARS = int(float(os.getenv("TRADING_BAND_TOUCH_VOL_BARS", "30") or 30))
+# SMA SLOPE TURN entries (off by default): price reaches the SLOPE_SD band, then the
+# SLOPE_PERIOD-SMA turns back within SLOPE_WAIT minutes with the 9-EMA already pointing
+# the same way, and ADDQ has moved that way over ADDQ_SLOPE_MINUTES. Call after a
+# lower-band touch, put after an upper-band one; none of the other directional gates
+# apply. Trades follow the win-to-continue chain, at SLOPE_CONTRACTS each.
+# Replay of 60 sessions on real option prices (to 2026-12-29, without the chain):
+# +$971 at zero slippage, +$561 at 1c, +$161 at 2c. Picked from 4,800 settings, so
+# treat it as unproven.
+BAND_TOUCH_SLOPE_MODE = os.getenv("TRADING_BAND_TOUCH_SLOPE_MODE", "false").lower() == "true"
+BAND_TOUCH_SLOPE_PERIOD = int(float(os.getenv("TRADING_BAND_TOUCH_SLOPE_PERIOD", "10") or 10))
+BAND_TOUCH_SLOPE_SD = float(os.getenv("TRADING_BAND_TOUCH_SLOPE_SD", "2") or 2)
+BAND_TOUCH_SLOPE_WAIT = int(float(os.getenv("TRADING_BAND_TOUCH_SLOPE_WAIT", "5") or 5))
+BAND_TOUCH_SLOPE_MAX_TRADES = int(float(os.getenv("TRADING_BAND_TOUCH_SLOPE_MAX_TRADES", "4") or 0))
+BAND_TOUCH_SLOPE_CONTRACTS = max(1, int(float(os.getenv("TRADING_BAND_TOUCH_SLOPE_CONTRACTS", "1") or 1)))
+BAND_TOUCH_PLAYBOOK = "BAND_TOUCH:TOUCH"
+SLOPE_LAST_ENTRY_MINUTES = 30       # no new slope entry this close to the session's end
+
+
+def slope_turn(bars) -> "str | None":
+    """'LOWER' (call), 'UPPER' (put) or None, from closed 1-minute bars: the SMA turned on
+    the newest bar with the 9-EMA moving the same way, and a bar within the last SLOPE_WAIT
+    minutes reached that side's band (measured on the closes before it). Touches before
+    09:39 ET do not count."""
+    p = BAND_TOUCH_SLOPE_PERIOD
+    close = bars["Close"].astype(float)
+    if len(close) < p + 2:
+        return None
+    sma = close.rolling(p).mean()
+    d, prev = sma.iloc[-1] - sma.iloc[-2], sma.iloc[-2] - sma.iloc[-3]
+    side = "LOWER" if d > 0 >= prev else ("UPPER" if d < 0 <= prev else None)
+    if side is None:
+        return None
+    ema = close.ewm(span=9, adjust=False).mean()
+    ema_d = ema.iloc[-1] - ema.iloc[-2]
+    if not (ema_d > 0 if side == "LOWER" else ema_d < 0):
+        return None
+    mid, sd = sma.shift(1), close.rolling(p).std().shift(1)
+    low = bars["Low"].astype(float) <= mid - BAND_TOUCH_SLOPE_SD * sd
+    high = (bars["High"].astype(float) >= mid + BAND_TOUCH_SLOPE_SD * sd) & ~low
+    hit = low if side == "LOWER" else high
+    at = bars.index.tz_convert(NY)
+    recent = (at >= at[-1] - timedelta(minutes=BAND_TOUCH_SLOPE_WAIT)) & (at.time >= datetime(2000, 1, 1, 9, 39).time())
+    return side if bool((hit.to_numpy() & recent).any()) else None
+
+
+def slope_refusal(bullish: bool, state: dict, now: datetime) -> "str | None":
+    """Why a slope signal is not taken: too late, ADDQ not moving with it, or the day's trades used."""
+    if slope_entry_closed(now):
+        return "too close to the session's end for a new entry"
+    r, ago = addq_ratio(state), state.get("breadth_ratio_ago")
+    if r is None or ago is None:
+        return "ADDQ direction unknown -- no entry"
+    if not (r - float(ago)) * (1 if bullish else -1) > 0:
+        return f"ADDQ moved {r - float(ago):+.2f}, not {'up' if bullish else 'down'} -- no {'call' if bullish else 'put'}"
+    day = f"{now:%Y-%m-%d}"
+    cap = pullback9.chain_cap(pullback9._closes(day, BAND_TOUCH_PLAYBOOK), BAND_TOUCH_SLOPE_MAX_TRADES)
+    taken = pullback9.trades_taken(day, BAND_TOUCH_PLAYBOOK)
+    if taken >= cap:
+        return f"{taken} trades today and the next is not unlocked (cap {cap})"
+    return None
+
+
+def slope_entry_closed(now: datetime) -> bool:
+    end = market_calendar.close_time_for(now.date())
+    return now.hour * 60 + now.minute >= end.hour * 60 + end.minute - SLOPE_LAST_ENTRY_MINUTES
 
 
 def effective_band_sd(close) -> float:
@@ -332,9 +397,10 @@ def _band_touch() -> "dict | None":
     try:
         bars = fetch_qqq_bars(period="1d", interval="1m", prepost=BAND_TOUCH_PREMARKET)
         close = bars["Close"].astype(float)
-        if len(close) < BAND_TOUCH_PERIOD:
+        period = BAND_TOUCH_SLOPE_PERIOD if BAND_TOUCH_SLOPE_MODE else BAND_TOUCH_PERIOD
+        if len(close) < period:
             return None
-        last = close.iloc[-BAND_TOUCH_PERIOD:]
+        last = close.iloc[-period:]
         mid, sd = float(last.mean()), float(last.std())
         spot = None
         try:
@@ -371,7 +437,7 @@ def _band_touch() -> "dict | None":
             hist, hist_prev = float(h.iloc[-1]), float(h.iloc[-2])
         ema_signal = None
         nb = BAND_TOUCH_EMA_BARS
-        if BAND_TOUCH_EMA_MODE and len(close) >= nb + 3:
+        if BAND_TOUCH_EMA_MODE and not BAND_TOUCH_SLOPE_MODE and len(close) >= nb + 3:
             e = close.ewm(span=9, adjust=False).mean()
             s_now, s_prev = float(e.iloc[-1] - e.iloc[-1 - nb]), float(e.iloc[-2] - e.iloc[-2 - nb])
             m = BAND_TOUCH_EMA_MIN
@@ -416,7 +482,8 @@ def _band_touch() -> "dict | None":
         px_up_ago = None
         if BAND_TOUCH_CALL_TREND_MINUTES > 0 and len(close) > BAND_TOUCH_CALL_TREND_MINUTES:
             px_up_ago = float(close.iloc[-1 - BAND_TOUCH_CALL_TREND_MINUTES])
-        return {"day_open": day_open, "px_up_ago": px_up_ago, "spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch, "px_ago": px_ago,
+        slope_signal = slope_turn(bars) if BAND_TOUCH_SLOPE_MODE else None
+        return {"slope_signal": slope_signal, "day_open": day_open, "px_up_ago": px_up_ago, "spot": spot, "mid": mid, "upper": upper, "lower": lower, "touch": touch, "px_ago": px_ago,
                 "ema9": float(close.ewm(span=9, adjust=False).mean().iloc[-1]) if len(close) >= 10 else None,
                 "last_close": float(close.iloc[-1]),
                 "ema_signal": ema_signal, "range_pos": range_pos, "day_range": day_range, "slope": slope, "macd_hist": hist, "macd_hist_prev": hist_prev}
@@ -1309,6 +1376,8 @@ def entry_touch(tb: "dict | None") -> "str | None":
     """Which side a read of the band/EMA signals asks for: 'LOWER' (call), 'UPPER' (put) or None."""
     if not tb:
         return None
+    if BAND_TOUCH_SLOPE_MODE:
+        return tb.get("slope_signal")
     if not BAND_TOUCH_EMA_MODE:
         return tb.get("touch")
     sig = {"CALL": "LOWER", "PUT": "UPPER"}.get(tb.get("ema_signal"))
@@ -1694,7 +1763,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             action, exit_reason = "SELL_ALL", "TAKE_PROFIT"
         elif (touch_pos and _touch_target_hit(position, band)
               and return_pct >= BAND_TOUCH_MIN_PROFIT_PCT):
-            logger.info("Band touch: QQQ %.2f is back at the 20-SMA %.2f — booking %s at %+.1f%%.",
+            logger.info("Band touch: QQQ %.2f is back at the SMA %.2f — booking %s at %+.1f%%.",
                         band["spot"], band["mid"], position.strategy, return_pct)
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "TAKE_PROFIT"
@@ -1721,7 +1790,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             logger.info("Holding %s at %+.1f%% (stop %+.0f%%%s)%s.",
                         position.strategy, return_pct, stop_pct,
                         f", take-profit {target:+.0f}%" if target is not None else "",
-                        f", QQQ {band['spot']:.2f} vs 20-SMA {band['mid']:.2f}" if band else "")
+                        f", QQQ {band['spot']:.2f} vs SMA {band['mid']:.2f}" if band else "")
 
     # ---- Entry: live ORB (off by default), then the 1-minute band touch ----
     # Side by side (service.execute_and_persist_cycle) each slot enters only its own models.
@@ -1731,7 +1800,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
         _sq = _squeeze_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
         if _sq is not None:
             action, playbook = _sq
-    elif position is None and not force_close and not no_entry:
+    elif position is None and not force_close and not no_entry and slot != "band":
         _orb = _orb_entry(broker, datetime.now(ZoneInfo("America/New_York")), in_warmup, halt)
         if _orb is not None:
             action, playbook = _orb
@@ -1752,6 +1821,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
     entry_window = window_for()
     if (broker.get_open_position() is None and may_reenter and not in_warmup
             and slot != "squeeze" and not no_entry and not force_close
+            and not (slot == "main" and BAND_TOUCH_SLOPE_MODE)        # side by side it has a slot of its own
             and entry_window is not None):
         tier, bullish = None, False
         tb = _band_touch()
@@ -1765,6 +1835,12 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 pass
             elif blocked_direction() == ("bullish" if _bull else "bearish"):
                 pass
+            elif BAND_TOUCH_SLOPE_MODE:
+                why = slope_refusal(_bull, state, datetime.now(NY))
+                if why:
+                    logger.info("Band touch: %s", why)
+                else:
+                    tier, bullish = "TOUCH", _bull
             elif put_cutoff_refusal(_bull):
                 logger.info("Band touch: %s", put_cutoff_refusal(_bull))
             elif put_trend_refusal(_bull, tb):
@@ -1785,15 +1861,16 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                 tier, bullish = "TOUCH", _bull
         if tb:
             _sig = "CALL" if tb["touch"] == "LOWER" else "PUT"      # LOWER/UPPER is the internal side code
+            _rule = f"SMA{BAND_TOUCH_SLOPE_PERIOD} slope" if BAND_TOUCH_SLOPE_MODE else "EMA9/SMA20"
             if tier:
-                verdict = f"EMA9/SMA20 {_sig} signal -> {'call' if bullish else 'put'} spread"
+                verdict = f"{_rule} {_sig} signal -> {'call' if bullish else 'put'} spread"
             elif tb["touch"]:
-                verdict = f"EMA9/SMA20 {_sig} signal refused" + (" (macro halt)" if halt else "")
+                verdict = f"{_rule} {_sig} signal refused" + (" (macro halt)" if halt else "")
             else:
                 verdict = "no signal"
             _r = addq_ratio(state)
-            logger.info("Band touch read: QQQ %.2f, 20-SMA %.2f (band %.2f / %.2f) — %s.%s",
-                        tb["spot"], tb["mid"], tb["lower"], tb["upper"], verdict,
+            logger.info("Band touch read: QQQ %.2f, %d-SMA %.2f (band %.2f / %.2f) — %s.%s",
+                        tb["spot"], BAND_TOUCH_SLOPE_PERIOD if BAND_TOUCH_SLOPE_MODE else BAND_TOUCH_PERIOD, tb["mid"], tb["lower"], tb["upper"], verdict,
                         "" if _r is None else f" ADDQ {_r:+.2f}.")
 
         if tier is not None:
@@ -1891,6 +1968,8 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
                         "risk) fits the $%.0f budget — sizing 1 (TRADING_MIN_ONE_CONTRACT).",
                         structural_per_contract, POSITION_BUDGET)
                     quantity = 1
+                if BAND_TOUCH_SLOPE_MODE:       # its own size, not the engine's order cap
+                    quantity = min(quantity, BAND_TOUCH_SLOPE_CONTRACTS)
                 # SIZE AGAINST THE MONEY IN THE ACCOUNT (section 239).
                 quantity = cap_to_buying_power(quantity, structural_per_contract)
                 if quantity <= 0:

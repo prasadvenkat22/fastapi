@@ -182,3 +182,17 @@ def test_a_held_pullback_is_still_checked_first(engine):
     _, seen = engine
     asyncio.run(service.execute_and_persist_cycle(DB(row(PB, 682.0, 684.0))))
     assert [s[0] for s in seen] == ["main", "squeeze"]
+
+
+def test_slope_band_touch_gets_a_third_slot_beside_the_pullback(engine, monkeypatch):
+    from trading_engine import nodes
+    monkeypatch.setattr(nodes, "BAND_TOUCH_SLOPE_MODE", True)
+    plan, seen = engine
+    db = DB(row(PB, 700, 702))
+    plan["band"] = ("BAND_TOUCH:TOUCH", 699.0, 701.0)
+    run(db)
+    assert sorted(r.playbook for r in db.rows) == sorted(["BAND_TOUCH:TOUCH", PB])
+    assert [s[0] for s in seen] == ["main", "squeeze", "band"]
+    seen.clear()
+    run(db)
+    assert [s[:2] for s in seen] == [("main", PB), ("band", "BAND_TOUCH:TOUCH"), ("squeeze", None)]

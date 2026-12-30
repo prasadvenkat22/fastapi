@@ -432,10 +432,18 @@ def side_by_side() -> bool:
     return os.getenv("TRADING_SIDE_BY_SIDE", "false").lower() == "true"
 
 
-def _row_for(rows: list, slot: str):
-    """The open row belonging to a slot: "squeeze" holds squeeze trades, "main" everything else."""
-    return next((r for r in rows
-                 if squeeze_live.is_squeeze_position(r.playbook) == (slot == "squeeze")), None)
+def _is_band(playbook: "str | None") -> bool:
+    return (playbook or "").startswith("BAND_TOUCH")
+
+
+def _row_for(rows: list, slot: str, band_slot: bool = False):
+    """The open row belonging to a slot: "squeeze" holds squeeze trades, "band" the band touch's when it has a
+    slot of its own, "main" everything else."""
+    def slot_of(playbook):
+        if squeeze_live.is_squeeze_position(playbook):
+            return "squeeze"
+        return "band" if band_slot and _is_band(playbook) else "main"
+    return next((r for r in rows if slot_of(r.playbook) == slot), None)
 
 
 def _collides(new, others: list) -> "object | None":
@@ -460,26 +468,35 @@ async def execute_and_persist_cycle(db: Session) -> TradingState:
     if tradier_orders.LIVE_ORDERS:      # before any entry: a late fill counts toward the next trade
         position_recorder.settle_closes(tradier_orders.order_status)
     rows = db.query(OpenPosition).all()
-    # Two rows are still managed separately if the switch is turned off while both are open.
+    from . import nodes
+    slope = nodes.BAND_TOUCH_SLOPE_MODE
+    others = [r for r in rows if not squeeze_live.is_squeeze_position(r.playbook)]
+    # The band touch's own slot: side by side in slope mode, or a leftover row beside another one.
+    band_slot = (slope and side_by_side()) or (len(others) > 1 and any(_is_band(r.playbook) for r in others))
+    # Rows are still managed separately if the switch is turned off while more than one is open.
     if not side_by_side() and len(rows) <= 1:
         state = await _cycle(db, rows[0] if rows else None)
     else:
-        # The slot holding a spread goes first. An entry order can rest for many
-        # seconds, and the other slot's stop must not wait behind it.
-        order = ["main", "squeeze"]
-        if _row_for(rows, "squeeze") is not None and _row_for(rows, "main") is None:
-            order.reverse()
-        state = await _cycle(db, _row_for(rows, order[0]), slot=order[0],
-                             no_entry=order[0] == "squeeze" and not side_by_side())
-        acted = bool(state.get("exit_reason")) or str(state.get("execution_status", "")).startswith("BUY")
-        second = await _cycle(db, _row_for(db.query(OpenPosition).all(), order[1]), slot=order[1], base=state,
-                              # one entry order a cycle
-                              no_entry=acted or (order[1] == "squeeze" and not side_by_side()))
-        if second.get("exit_reason") or str(second.get("execution_status", "")).startswith("BUY"):
-            logger.info("%s slot: action=%s exit=%s", order[1].capitalize(), second.get("execution_status"),
-                        second.get("exit_reason") or "-")
-            if not acted:
-                state = second
+        slots = ["main", "squeeze"] + (["band"] if band_slot else [])
+        # A slot holding a spread goes first. An entry order can rest for many
+        # seconds, and another slot's stop must not wait behind it.
+        order = sorted(slots, key=lambda s: _row_for(rows, s, band_slot) is None)
+        state, acted = None, False
+        for slot in order:
+            now_rows = rows if state is None else db.query(OpenPosition).all()
+            no_entry = (acted                                       # one entry order a cycle
+                        or (slot == "squeeze" and not side_by_side())
+                        or (slot == "band" and not (slope and side_by_side())))
+            out = await _cycle(db, _row_for(now_rows, slot, band_slot), slot=slot, base=state, no_entry=no_entry)
+            did = bool(out.get("exit_reason")) or str(out.get("execution_status", "")).startswith("BUY")
+            if state is None:
+                state = out
+            elif did:
+                logger.info("%s slot: action=%s exit=%s", slot.capitalize(), out.get("execution_status"),
+                            out.get("exit_reason") or "-")
+                if not acted:
+                    state = out
+            acted = acted or did
 
     # Reconcile LAST, against settled state: entries, exits and the database
     # rows are all final by here, so a disagreement with the broker is a real

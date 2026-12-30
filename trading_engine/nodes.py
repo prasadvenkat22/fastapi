@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from GENAI.vector_stores import VoyageEmbeddings
 
 from . import market_calendar, tradier_orders
-from .breadth_history import RECENT_WINDOW_MINUTES, record_and_summarize
+from .breadth_history import RECENT_WINDOW_MINUTES, BreadthTrend, record_and_summarize
 from .equity import (MAX_CONSECUTIVE_LOSSES, blocked_direction, consecutive_losses_today,
                      current_equity, entry_cap_reached, win_pause_active, midday_pause_active)
 from . import playbook as PB
@@ -38,7 +38,7 @@ from .broker import (
 )
 NY = ZoneInfo("America/New_York")
 
-from .data_feed import (fetch_market_breadth, fetch_qqq_bars, fetch_oil, fetch_qqq_spot,
+from .data_feed import (MarketBreadth, fetch_market_breadth, fetch_qqq_bars, fetch_oil, fetch_qqq_spot,
                         fetch_tnx, fetch_vix, chain_vertical, fetch_option_chain,
                         log_price_divergence, fetch_qqq_vwap_slope)
 from .state import TradingState
@@ -897,8 +897,19 @@ def _stored_headlines() -> List[str]:
 async def market_signals_agent(state: TradingState) -> dict:
     from .vector_store import query_similar_headlines, store_headlines  # local import avoids a circular import with graph wiring
 
-    breadth = await fetch_market_breadth()
-    breadth_trend = record_and_summarize(breadth)
+    # Guarded: on 2026-12-29 a Tradier 504 on this request killed a whole cycle, exit
+    # checks included. A failed read records nothing and reads as not bullish.
+    try:
+        breadth = await fetch_market_breadth()
+    except Exception as exc:
+        logger.warning("Breadth fetch failed (%s) — continuing the cycle without it.", type(exc).__name__)
+        breadth = None
+    breadth_ok = breadth is not None
+    if breadth_ok:
+        breadth_trend = record_and_summarize(breadth)
+    else:
+        breadth = MarketBreadth(0.0, 0, 0, 0, 0)
+        breadth_trend = BreadthTrend(0, 0, 0, 0, 0, 0, 0, 0)
     vix = fetch_vix()
     tnx = fetch_tnx()
     # Crude is fetched and REPORTED but does not gate anything yet. Every
@@ -1171,14 +1182,8 @@ async def market_signals_agent(state: TradingState) -> dict:
             vix.level, VIX_LEVEL_MAX,
         )
 
-    return {
-        "market_sentiment": sentiment,
-        # Which AND-term refused, comma-joined, empty when GOOD. The whole
-        # point is that "BAD" on its own is unactionable: breadth turning
-        # negative and a headline model disliking the tape are different
-        # facts with different fixes.
-        "macro_block_reason": ",".join(failed),
-        "macro_halt": halt,
+    # No breadth keys at all after a failed read: zeros would look like a flat market.
+    readings = {} if not breadth_ok else {
         # The breadth that just gated this decision, as numbers rather than as
         # a sentence. Both gates below read these, and neither could be
         # re-examined afterwards while the values were discarded.
@@ -1191,6 +1196,17 @@ async def market_signals_agent(state: TradingState) -> dict:
            if breadth_trend.ratio_ago is not None else {}),
         "breadth_drawdown": round(breadth_trend.drawdown_from_recent_peak, 4),
         "breadth_collapsing": bool(breadth_is_collapsing),
+    }
+    return {
+        **readings,
+        "market_sentiment": sentiment,
+        # Which AND-term refused, comma-joined, empty when GOOD. The whole
+        # point is that "BAD" on its own is unactionable: breadth turning
+        # negative and a headline model disliking the tape are different
+        # facts with different fixes.
+        "macro_block_reason": ",".join(failed),
+        "macro_halt": halt,
+        "breadth_unavailable": not breadth_ok,
         # 3. Previously generated and discarded every cycle. Logged now so a
         # sentiment flip can be explained after the fact instead of guessed at.
         "macro_confidence": llm_confidence,
@@ -1727,7 +1743,7 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
             tb["touch"] = entry_touch(tb)
             from .quote_recorder import record as _record_quotes
             _record_quotes(tb)
-        if tb and tb["touch"] and not halt:
+        if tb and tb["touch"] and not halt and not state.get("breadth_unavailable"):
             _bull = tb["touch"] == "LOWER"
             if win_pause_active() or entry_cap_reached() or midday_pause_active():
                 pass

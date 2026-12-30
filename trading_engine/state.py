@@ -24,6 +24,7 @@ class TradingState(TypedDict):
     # quoted as institutional distribution are about -20% and -33% of that
     # universe. This basket is ~100 names, so the same distribution reads
     # about -20 and -33 here.
+    breadth_unavailable: bool  # this cycle's fetch failed; no breadth keys below
     breadth_addq: float        # advancers minus decliners, ~100-name basket
     breadth_advancers: int
     breadth_decliners: int

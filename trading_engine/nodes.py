@@ -157,6 +157,27 @@ BAND_TOUCH_SLOPE_MAX_TRADES = int(float(os.getenv("TRADING_BAND_TOUCH_SLOPE_MAX_
 BAND_TOUCH_SLOPE_CONTRACTS = max(1, int(float(os.getenv("TRADING_BAND_TOUCH_SLOPE_CONTRACTS", "1") or 1)))
 BAND_TOUCH_PLAYBOOK = "BAND_TOUCH:TOUCH"
 SLOPE_LAST_ENTRY_MINUTES = 30       # no new slope entry this close to the session's end
+# A band touch still open after this many minutes is closed (0 = off). Exit replay, same 60
+# sessions with fees and the trade chain: 40 min lifted the total from +$59 to +$240 at 2c
+# and +$379 to +$532 at 1c, and made the average loss smaller.
+BAND_TOUCH_MAX_HOLD_MINUTES = int(float(os.getenv("TRADING_BAND_TOUCH_MAX_HOLD_MINUTES", "40") or 0))
+
+
+def band_time_up(position, now: datetime) -> bool:
+    """True once a band touch position has been open BAND_TOUCH_MAX_HOLD_MINUTES."""
+    opened = getattr(position, "opened_at", None)
+    if not BAND_TOUCH_SLOPE_MODE or BAND_TOUCH_MAX_HOLD_MINUTES <= 0 or opened is None:
+        return False
+    if not (getattr(position, "playbook", "") or "").startswith("BAND_TOUCH"):
+        return False
+    try:
+        if isinstance(opened, str):
+            opened = datetime.fromisoformat(opened)
+    except ValueError:
+        return False
+    if opened.tzinfo is None:
+        opened = opened.replace(tzinfo=timezone.utc)
+    return (now - opened).total_seconds() >= BAND_TOUCH_MAX_HOLD_MINUTES * 60
 
 
 def slope_turn(bars) -> "str | None":
@@ -1785,6 +1806,11 @@ def execution_risk_agent(state: TradingState, broker: MockBrokerClient = None) -
         elif return_pct <= stop_pct and stop_ok:
             broker.sell_all(position.underlying)
             action, exit_reason = "SELL_ALL", "STOP_LOSS"
+        elif band_time_up(position, datetime.now(timezone.utc)):
+            logger.info("Band touch: held %d min — closing %s at %+.1f%%.",
+                        BAND_TOUCH_MAX_HOLD_MINUTES, position.strategy, return_pct)
+            broker.sell_all(position.underlying)
+            action, exit_reason = "SELL_ALL", "TIME_LIMIT"
         else:
             target = shown_take_profit(getattr(position, "playbook", "") or "", is_credit(position.strategy), engine_tp)
             logger.info("Holding %s at %+.1f%% (stop %+.0f%%%s)%s.",

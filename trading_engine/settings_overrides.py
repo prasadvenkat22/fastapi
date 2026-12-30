@@ -261,6 +261,8 @@ REGISTRY: tuple[Setting, ...] = (
             "", 0, 20),
     Setting("TRADING_BAND_TOUCH_SLOPE_CONTRACTS", "SMA slope turn: contracts", G_ENGINE, "int", "1",
             "Contracts per trade.", "", 1, 10),
+    Setting("TRADING_BAND_TOUCH_MAX_HOLD_MINUTES", "Band touch: time limit", G_ENGINE, "int", "40",
+            "Close a band touch that is still open after this many minutes. 0 = off.", "min", 0, 390),
     Setting("TRADING_BAND_TOUCH_EMA_MODE", "EMA9 slope entries", G_ENGINE, "bool", "true",
             "On: enter on the 1-minute 9-EMA slope instead of band touches. Call spread when the "
             "EMA9 was falling and has flattened or turned up; put spread when it was rising and "
@@ -843,6 +845,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_BAND_TOUCH_SLOPE_PERIOD": ("qqq", 139, "SMA slope turn: SMA period"),
     "TRADING_BAND_TOUCH_SLOPE_MAX_TRADES": ("qqq", 140, "SMA slope turn: trades per day"),
     "TRADING_BAND_TOUCH_SLOPE_CONTRACTS": ("qqq", 141, "SMA slope turn: contracts"),
+    "TRADING_BAND_TOUCH_MAX_HOLD_MINUTES": ("qqq", 142, "Band touch: time limit"),
     "TRADING_BAND_TOUCH_EMA_MODE": ("qqq", 78, "EMA9 slope entries"),
     "TRADING_BAND_TOUCH_EMA_BARS": ("qqq", 79, "EMA9 slope: window"),
     "TRADING_BAND_TOUCH_EMA_MIN": ("qqq", 80, "EMA9 slope: flat zone"),

@@ -99,3 +99,18 @@ def test_an_entry_is_one_contract_even_with_a_large_budget(monkeypatch):
     assert out["execution_status"] == "BUY_CALL_SPREAD"
     pos = broker.get_open_position()
     assert pos.quantity == 1 and pos.playbook == "BAND_TOUCH:TOUCH"
+
+
+def test_a_band_touch_is_closed_after_the_time_limit(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    monkeypatch.setattr(nodes, "BAND_TOUCH_MAX_HOLD_MINUTES", 40)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_SLOPE_MODE", True)
+    now = datetime(2026, 12, 30, 16, 0, tzinfo=timezone.utc)
+    pos = lambda mins, pb="BAND_TOUCH:TOUCH": SimpleNamespace(playbook=pb, opened_at=now - timedelta(minutes=mins))
+    assert not nodes.band_time_up(pos(39), now)
+    assert nodes.band_time_up(pos(40), now)
+    assert nodes.band_time_up(SimpleNamespace(playbook="BAND_TOUCH:TOUCH", opened_at=(now - timedelta(minutes=41)).replace(tzinfo=None)), now)
+    assert not nodes.band_time_up(pos(90, "PULLBACK9:VWAP_SMA"), now)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_MAX_HOLD_MINUTES", 0)
+    assert not nodes.band_time_up(pos(90), now)

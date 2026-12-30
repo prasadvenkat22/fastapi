@@ -38,7 +38,7 @@ from .broker import (
 )
 NY = ZoneInfo("America/New_York")
 
-from .data_feed import (MarketBreadth, fetch_market_breadth, fetch_qqq_bars, fetch_oil, fetch_qqq_spot,
+from .data_feed import (MarketBreadth, TnxReading, VixReading, fetch_market_breadth, fetch_qqq_bars, fetch_oil, fetch_qqq_spot,
                         fetch_tnx, fetch_vix, chain_vertical, fetch_option_chain,
                         log_price_divergence, fetch_qqq_vwap_slope)
 from .state import TradingState
@@ -910,8 +910,23 @@ async def market_signals_agent(state: TradingState) -> dict:
     else:
         breadth = MarketBreadth(0.0, 0, 0, 0, 0)
         breadth_trend = BreadthTrend(0, 0, 0, 0, 0, 0, 0, 0)
-    vix = fetch_vix()
-    tnx = fetch_tnx()
+    # Guarded like breadth above. Without VIX the halt cannot be judged, so there are no
+    # new entries this cycle; exits never read it. Without the yield nothing is refused on it.
+    try:
+        vix = fetch_vix()
+    except Exception as exc:
+        logger.warning("VIX fetch failed (%s) — no new entries this cycle; exits still run.", type(exc).__name__)
+        vix = None
+    try:
+        tnx = fetch_tnx()
+    except Exception as exc:
+        logger.warning("10Y fetch failed (%s) — continuing the cycle without it.", type(exc).__name__)
+        tnx = None
+    vix_ok, tnx_ok = vix is not None, tnx is not None
+    if not vix_ok:
+        vix = VixReading(level=0.0, session_open=0.0, change_pct=0.0)
+    if not tnx_ok:
+        tnx = TnxReading(level=0.0, session_open=0.0, change_bps=0.0)
     # Crude is fetched and REPORTED but does not gate anything yet. Every
     # other macro term here was threshold-tuned against measured outcomes;
     # this one has no such history, and wiring an untested input into the
@@ -922,7 +937,8 @@ async def market_signals_agent(state: TradingState) -> dict:
     except Exception:
         logger.exception('Crude fetch failed — continuing without it.')
         oil = None
-    _record_macro_reading(vix, tnx)
+    if vix_ok and tnx_ok:
+        _record_macro_reading(vix, tnx)
     # The headline read is the expensive half of this agent and the half that
     # does not change minute to minute, so it is refreshed on its own clock.
     now = datetime.now(ZoneInfo("America/New_York"))
@@ -1099,7 +1115,7 @@ async def market_signals_agent(state: TradingState) -> dict:
         "RISING" if tnx.change_bps >= TNX_SPIKE_BPS
         else "FALLING" if tnx.change_bps <= -TNX_SPIKE_BPS
         else "FLAT"
-    )
+    ) if tnx_ok else "UNKNOWN"
     if oil is not None:
         logger.info(
             "Macro watch — crude %.2f (%+.2f%% from open), 10Y %.3f%% (%+.1fbp, %s), VIX %.2f (%+.2f%%).",
@@ -1154,8 +1170,8 @@ async def market_signals_agent(state: TradingState) -> dict:
 
     gates = {
         "breadth": breadth_is_bullish,
-        "vix_level": VIX_LEVEL_MAX <= 0 or vix.level < VIX_LEVEL_MAX,
-        "vix_spike": vix.change_pct < VIX_SPIKE_PCT,
+        "vix_level": VIX_LEVEL_MAX <= 0 or (vix_ok and vix.level < VIX_LEVEL_MAX),
+        "vix_spike": vix_ok and vix.change_pct < VIX_SPIKE_PCT,
         "yields": not yields_spiking,
         "crude": not crude_spiking,
         "llm": llm_verdict == "GOOD" or not MACRO_LLM_GATE,
@@ -1175,8 +1191,8 @@ async def market_signals_agent(state: TradingState) -> dict:
     # its ceiling is genuine disorder — wide quotes and gap risk hurt a short
     # spread as much as a long one — as distinct from the velocity terms,
     # which are directional.
-    halt = VIX_LEVEL_MAX > 0 and vix.level >= VIX_LEVEL_MAX
-    if halt:
+    halt = VIX_LEVEL_MAX > 0 and (not vix_ok or vix.level >= VIX_LEVEL_MAX)
+    if halt and vix_ok:
         logger.warning(
             "Macro halt: VIX at %.2f is at or above the %.1f ceiling — no entries in either direction.",
             vix.level, VIX_LEVEL_MAX,
@@ -1214,8 +1230,8 @@ async def market_signals_agent(state: TradingState) -> dict:
         # Watched and recorded, not yet gating — see the fetch above.
         "oil_level": round(oil.level, 2) if oil else 0.0,
         "oil_change_pct": round(oil.change_pct, 2) if oil else 0.0,
-        "tnx_level": round(tnx.level, 3),
-        "tnx_change_bps": round(tnx.change_bps, 1),
+        # Left out after a failed read: a missing yield refuses nothing (macro_refusal).
+        **({"tnx_level": round(tnx.level, 3), "tnx_change_bps": round(tnx.change_bps, 1)} if tnx_ok else {}),
         "yields_direction": yields_direction,
     }
 

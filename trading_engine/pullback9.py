@@ -137,15 +137,15 @@ def win_to_continue() -> bool:
     return os.getenv("TRADING_WIN_TO_CONTINUE", "false").lower() == "true"
 
 
-def chain_cap(closes: list, limit: int) -> int:
-    """Two trades whatever the first one did, plus one for each win in a row from the second close, up to `limit`
-    (0 = no limit). From the second close on, a loss, a scratch or a missing dollar figure ends the chain."""
+def chain_cap(closes: list, limit: int, free: int = 2) -> int:
+    """`free` trades whatever happens, plus one for each win in a row from close number `free`, up to `limit`
+    (0 = no limit). From that close on, a loss, a scratch or a missing dollar figure ends the chain."""
     wins = 0
-    for r in closes[1:]:
+    for r in closes[free - 1:]:
         if (r.get("realized_dollars") or 0) <= 0:
             break
         wins += 1
-    return min(wins + 2, limit) if limit > 0 else wins + 2
+    return min(wins + free, limit) if limit > 0 else wins + free
 
 
 def trades_taken(day: str, playbook: str = PLAYBOOK) -> int:

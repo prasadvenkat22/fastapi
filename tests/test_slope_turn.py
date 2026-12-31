@@ -61,11 +61,17 @@ def test_refusals_addq_and_the_trade_chain(monkeypatch):
     assert "not down" in nodes.slope_refusal(False, up, now)
     assert "unknown" in nodes.slope_refusal(True, {"breadth_net_ratio": 0.3}, now)
     assert "session" in nodes.slope_refusal(True, up, now.replace(hour=15, minute=30))
+    closes[:] = [{"realized_dollars": -5}]
+    taken[0] = 1
+    assert "not unlocked" in nodes.slope_refusal(True, up, now)     # a losing first trade ends the day
+    closes[:] = [{"realized_dollars": 10}]
+    assert nodes.slope_refusal(True, up, now) is None               # a winning first unlocks the second
     closes[:] = [{"realized_dollars": 10}, {"realized_dollars": -5}]
     taken[0] = 2
-    assert "not unlocked" in nodes.slope_refusal(True, up, now)     # the first win does not count
-    closes[:] = [{"realized_dollars": -5}, {"realized_dollars": 10}]
-    assert nodes.slope_refusal(True, up, now) is None               # a winning second unlocks the third
+    assert "not unlocked" in nodes.slope_refusal(True, up, now)
+    closes[:] = [{"realized_dollars": 10}] * 4
+    taken[0] = 4
+    assert "cap 4" in nodes.slope_refusal(True, up, now)
 
 
 def test_an_entry_is_one_contract_even_with_a_large_budget(monkeypatch):

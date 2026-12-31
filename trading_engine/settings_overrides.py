@@ -257,7 +257,7 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BAND_TOUCH_SLOPE_PERIOD", "SMA slope turn: SMA period", G_ENGINE, "int", "10",
             "Length of the average that must turn, also the band's middle and the SMA exit.", "bars", 3, 100),
     Setting("TRADING_BAND_TOUCH_SLOPE_MAX_TRADES", "SMA slope turn: trades per day", G_ENGINE, "int", "4",
-            "Two trades, then one more only while the latest one won, up to this many. 0 = no upper limit.",
+            "One trade, then one more only while the latest one won, up to this many. 0 = no upper limit.",
             "", 0, 20),
     Setting("TRADING_BAND_TOUCH_SLOPE_CONTRACTS", "SMA slope turn: contracts", G_ENGINE, "int", "1",
             "Contracts per trade.", "", 1, 10),

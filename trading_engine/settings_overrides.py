@@ -88,8 +88,8 @@ REGISTRY: tuple[Setting, ...] = (
     # OFF BY DEFAULT (operator, 2026-09-24): nothing opens a new trade until a
     # bucket is switched on in /desk/settings (or `tset set ...=true`).
     Setting("TRADING_BUCKET_QQQ_0DTE", "QQQ 0DTE (engine)", G_BUCKETS, "bool", "false",
-            "The engine's QQQ same-day entries: 1-minute Bollinger band touches. Off: no new "
-            "entries; an open position is still managed."),
+            "The BAND TOUCH model's on/off switch (the engine's own QQQ same-day entries). Off: no new entries; an open "
+            "position is still managed. Its rules and record are on the 'SMA slope turn entries' row."),
     Setting("TRADING_POSITION_BUDGET", "QQQ 0DTE budget", G_BUCKETS, "float", "230",
             "Capital the engine sizes a QQQ same-day entry against (realised equity, daily-loss "
             "limit and position risk are all scaled from it).", "$", 0, 1_000_000),
@@ -247,9 +247,14 @@ REGISTRY: tuple[Setting, ...] = (
             "How many dollars the 20-SMA must move over the window to count as a trend.",
             "$", 0, 10),
     Setting("TRADING_BAND_TOUCH_SLOPE_MODE", "SMA slope turn entries", G_ENGINE, "bool", "false",
-            "On: enter when price reaches the band and the SMA then turns back with the 9-EMA and ADDQ "
-            "moving the same way (call after the lower band, put after the upper). Replaces the EMA9 entries "
-            "and their filters. Needs ADDQ direction minutes above 0 (15). Unproven."),
+            "BAND TOUCH MODEL. BET: a stretched price snaps back. CHART: 1-minute, 9:40 to 15:30 ET. VARIABLES: Bollinger "
+            "band (10 SMA, 2 SD), the 10 SMA turning within 5 minutes of the touch, the 9 EMA turning the same way, and "
+            "market breadth (ADDQ) moving that way over 15 minutes. Call after the lower band, put after the upper. TRADE: "
+            "1 contract, at-the-money $3 spread; a second trade only after a winning first, up to 4 a day. EXIT: +40%, back "
+            "to the 10 SMA with 20% or more, +20% after reaching +30%, -35% confirmed 1 minute, 40 minutes, or 15:35. "
+            "REPLAY (60 sessions to 2026-12-29, real option prices, 2c slippage): 141 trades, 66% won, EV +$4.60 a trade, "
+            "+$642. The rule was picked on these same days, so expect less. Break-even win rate about 58%. Off: the older "
+            "EMA9 entries replace it. Needs ADDQ direction minutes above 0 (15)."),
     Setting("TRADING_BAND_TOUCH_SLOPE_SD", "SMA slope turn: band width", G_ENGINE, "float", "2",
             "Standard deviations price must reach before the turn counts.", "SD", 0.5, 5),
     Setting("TRADING_BAND_TOUCH_SLOPE_WAIT", "SMA slope turn: wait", G_ENGINE, "int", "5",
@@ -418,19 +423,13 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_ORB_MIDPOINT_STOP", "ORB: midpoint stop", G_ENGINE, "bool", "false",
             "Sells when a 5-minute close falls back past the middle of the opening range."),
     Setting("TRADING_PULLBACK9_LIVE", "Live 9-EMA pullback (current model)", G_ENGINE, "bool", "false",
-            "THE LIVE QQQ MODEL since 2026-12-22 (replaced ORB). Same-day ATM debit vertical on 5-minute bars, 10:00 ET to "
-            "the last-entry time, one position at a time. TREND: call when price is above the session VWAP and the 20 SMA is "
-            "higher than 15 minutes ago; put is the mirror. PULLBACK: a bar dips (put: rallies) to the 9 EMA and stays on "
-            "the right side of VWAP. TRIGGER: a close back beyond the 9 EMA, with the 9 EMA on the trend side of the 20 SMA; "
-            "it can be the same bar. No ADDQ/breadth filter. ORDER: worked from the mid price, skipped if it does not fill. "
-            "SIZE: contracts per trade, fewer if buying power covers fewer. COUNT: with '3rd trade on only after a win' on, "
-            "two trades whatever the first did, a 3rd only if the 2nd won, a 4th only if the 3rd won, up to trades per "
-            "day; with it off, trades per day plus the extra trades only if every one of those first trades closed with "
-            "a profit. EXIT, first to happen: take profit, breakeven (once up "
-            "that much, back to flat), stop loss (confirmed before selling), or the 15:45 force close. Each value is its own "
-            "row. EVIDENCE IS THIN: 60-session replay on modelled prices, 59 trades, +$13.43 a day at a 20% stop, about 1 "
-            "trade in 4 won, best of 24 versions tried; the breakeven exit, extra trades and larger size were not in it. "
-            "Needs live orders on."),
+            "PULLBACK MODEL. BET: a trend resumes after a small dip. CHART: 5-minute, 10:00 to 15:30 ET. VARIABLES: session "
+            "VWAP, 20 SMA and 9 EMA; no breadth or macro filter. Call: price above VWAP and the 20 SMA higher than 15 minutes "
+            "ago, a bar dips to the 9 EMA and holds above VWAP, then a close back above the 9 EMA with the 9 EMA above the 20 "
+            "SMA. Put is the mirror. TRADE: 1 contract, at-the-money $2 spread; two trades, a 3rd and 4th only after wins. "
+            "EXIT: +60%, back to flat after +25%, give back 30 points after +40%, -40%, or 15:35. REPLAY (58 sessions to "
+            "2026-12-24, real option prices, 2c slippage): 154 trades, 49% won, EV +$1.80 a trade, +$272. The values on the "
+            "other rows are what actually apply. Needs live orders on."),
     Setting("TRADING_PULLBACK9_MAX_TRADES", "Live model: trades per day", G_ENGINE, "int", "1",
             "Most entries the 9-EMA pullback may make in a day, calls and puts together, one position at a time. Each needs "
             "a new pullback. 0 = no limit.", "", 0, 50),
@@ -479,11 +478,13 @@ REGISTRY: tuple[Setting, ...] = (
             "Most squeeze entries in one day. Only filled orders count. It also stops after two losses. 0 = no limit.",
             "", 0, 10),
     Setting("TRADING_SQUEEZE_LIVE", "Live squeeze (second model)", G_ENGINE, "bool", "false",
-            "The 5-bar squeeze, 1 contract, $2 ATM debit vertical. SIGNAL: Bollinger inside Keltner (2.0 ATR) for five "
-            "5-minute bars, then a close outside the band on the same side of VWAP, 10:30 to 14:30 ET. EXIT: +100%, back "
-            "to flat after +25%, -40%, or 15:45. Enters only when nothing is held; stops for the day after two squeeze "
-            "losses. EVIDENCE IS THIN: best of about 1,500 versions on one 60-session modelled replay, 33 trades; no "
-            "real-quote record when it went live. Needs live orders on."),
+            "SQUEEZE MODEL. BET: a quiet, tight range breaks into a bigger move. CHART: 5-minute, 10:30 to 14:30 ET. "
+            "VARIABLES: Bollinger Bands (20, 2 SD) inside Keltner Channels (20 EMA, 2.0 x ATR) for 5 bars, then a close "
+            "outside the band on the same side of session VWAP; no breadth or macro filter. TRADE: 1 contract, "
+            "at-the-money $2 spread; two trades, a 3rd and 4th only after wins; stops after two losses. EXIT: +100%, back "
+            "to flat after +25%, give back 40 points after +50%, -40%, or 15:35. REPLAY (58 sessions to 2026-12-24, real "
+            "option prices, 2c slippage): 31 trades, 52% won, EV +$7.80 a trade, +$242. Few trades, so least certain. "
+            "Needs live orders on."),
     Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
             "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
             "no older than 10 minutes, an underlying stop of 0.20 x the 10-day ATR from the signal close, held to the force "

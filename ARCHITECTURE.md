@@ -1,5 +1,7 @@
 # Architecture — what actually runs
 
+The three live QQQ models (variables, rules, win rate and EV): [MODELS.md](MODELS.md).
+
 Current as of 2026-10-04 (sections 250-259 summarised just below). Read from
 the deployed server, not from code defaults. Where this file and a docstring disagree, check
 `docker exec app env | grep '^TRADING_'` and believe that.

@@ -145,6 +145,7 @@ class TradeHistoryEntry(BaseModel):
     realized_pnl_dollars: float
     realized_pnl_pct: float
     close_reason: str
+    playbook: Optional[str] = None
     opened_at: Optional[datetime] = None
     closed_at: Optional[datetime] = None
     entry_macd_signal: Optional[str] = None

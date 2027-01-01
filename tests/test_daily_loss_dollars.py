@@ -38,3 +38,17 @@ def test_free_trades_is_a_setting(monkeypatch, raw, first_lost_cap):
     monkeypatch.setenv("TRADING_PULLBACK9_MAX_TRADES", "4")
     monkeypatch.setenv("TRADING_WIN_TO_CONTINUE", "true")
     assert pullback9.daily_cap("d", [{"realized_dollars": -5}]) == first_lost_cap
+
+
+@pytest.mark.parametrize("from_peak, pnls, halted", [
+    (True, [200, 300, 200, -199], False), (True, [200, 300, 200, -200], True), (False, [200, 300, 200, -200], False),
+    (True, [-200], True), (True, [-150, 300, -200], True), (True, [-150, 100], False)])
+def test_limit_from_the_days_high(monkeypatch, from_peak, pnls, halted):
+    now = datetime.now(equity.NY).replace(hour=12, minute=0)
+    rows = [(float(p), now.replace(minute=i)) for i, p in enumerate(pnls)]
+    monkeypatch.setattr(equity, "SessionLocal", lambda: _Session(rows[::-1]))        # order must not matter
+    monkeypatch.setattr(equity, "MAX_DAILY_LOSS_DOLLARS", 200.0)
+    monkeypatch.setattr(equity, "DAILY_LOSS_FROM_PEAK", from_peak)
+    monkeypatch.setattr(equity, "MAX_DAILY_LOSS_PCT", 0.0)
+    monkeypatch.setattr(equity, "MAX_DAILY_LOSS_FUNDS_PCT", 0.0)
+    assert equity.current_equity(230.0).halted is halted

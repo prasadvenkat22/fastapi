@@ -41,6 +41,8 @@ MAX_DAILY_LOSS_PCT = float(os.getenv("TRADING_MAX_DAILY_LOSS_PCT", "0"))
 MAX_DAILY_LOSS_FUNDS_PCT = float(os.getenv("TRADING_MAX_DAILY_LOSS_FUNDS_PCT", "0"))
 # Daily stop in DOLLARS for the whole account, every model's closed trades together. 0 = off.
 MAX_DAILY_LOSS_DOLLARS = float(os.getenv("TRADING_MAX_DAILY_LOSS_DOLLARS", "0"))
+# On: the dollar limit counts the fall from the day's highest closed-trade result, so it rises as the day makes money.
+DAILY_LOSS_FROM_PEAK = os.getenv("TRADING_DAILY_LOSS_FROM_PEAK", "false").lower() == "true"
 # Equity base reset: only realized P&L closed on/after this date (YYYYMMDD) counts
 # toward equity. 0 = all history. Trade rows are never deleted.
 EQUITY_SINCE = int(float(os.getenv("TRADING_EQUITY_SINCE", "0") or 0))
@@ -292,6 +294,7 @@ def current_equity(starting_budget: float) -> EquityState:
     """
     realized_total = 0.0
     realized_today = 0.0
+    todays: list = []      # (closed_at, pnl)
 
     try:
         db = SessionLocal()
@@ -305,6 +308,7 @@ def current_equity(starting_budget: float) -> EquityState:
                 realized_total += pnl
                 if closed_at is not None and closed_at >= start:
                     realized_today += pnl
+                    todays.append((closed_at, pnl))
         finally:
             db.close()
     except Exception:
@@ -320,10 +324,16 @@ def current_equity(starting_budget: float) -> EquityState:
         logger.warning("Daily funds stop: %.2f lost today against a %.2f limit (%.0f%% of funds %.2f).",
                        realized_today, funds_limit, MAX_DAILY_LOSS_FUNDS_PCT * 100, starting_budget)
 
-    if MAX_DAILY_LOSS_DOLLARS > 0 and realized_today <= -MAX_DAILY_LOSS_DOLLARS:
+    peak = run = 0.0
+    if DAILY_LOSS_FROM_PEAK:
+        for _, pnl in sorted(todays, key=lambda x: x[0]):
+            run += pnl
+            peak = max(peak, run)
+    fallen = peak - realized_today
+    if MAX_DAILY_LOSS_DOLLARS > 0 and round(fallen, 2) >= MAX_DAILY_LOSS_DOLLARS:
         halted = True
-        logger.warning("Daily dollar stop: %.2f lost today against a %.2f limit — no new entries.",
-                       realized_today, MAX_DAILY_LOSS_DOLLARS)
+        logger.warning("Daily dollar stop: down %.2f from %.2f (day now %.2f), limit %.2f — no new entries.",
+                       fallen, peak, realized_today, MAX_DAILY_LOSS_DOLLARS)
 
     if halted and limit > 0 and realized_today <= -limit:
         logger.warning(

@@ -26,7 +26,7 @@ bar volume only through VWAP. An unusually high VIX stops new entries when that 
 
 Contracts, trades a day and free trades for each model are on the settings page ("Live models" card).
 
-Account-wide daily loss limit (`TRADING_MAX_DAILY_LOSS_DOLLARS`, on the settings page): $100. Once the day's closed
+Account-wide daily loss limit (`TRADING_MAX_DAILY_LOSS_DOLLARS`, on the settings page): $200. It is counted from the day's highest result (`TRADING_DAILY_LOSS_FROM_PEAK`). Once the day's closed
 trades are down that much, no model opens a new one.
 
 ## Replay (real traded option prices, fees included, 2c slippage, 1 contract)

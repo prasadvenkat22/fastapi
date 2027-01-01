@@ -789,6 +789,9 @@ REGISTRY: tuple[Setting, ...] = (
             "Whole account: once today's closed trades, all models together, are down this many dollars, no model opens "
             "a new trade until the next day. Open positions are still managed, so the day can end lower. 0 = off.",
             "$", 0, 100000),
+    Setting("TRADING_DAILY_LOSS_FROM_PEAK", "Daily loss limit: from the day's high", G_ACCOUNT, "bool", "false",
+            "On: the dollar limit counts the fall from the day's highest result, so after a good run it protects the gain "
+            "(up 700 with a 200 limit stops new trades at 500). Off: counted from the start of the day. Closed trades only.", ""),
     Setting("TRADING_EQUITY_SINCE", "Equity base: count P&L since (YYYYMMDD)", G_ACCOUNT, "int", "0",
             "QQQ engine sizing: only realised P&L closed on or after this date counts toward equity "
             "(20261126 = start fresh on that day). 0 = all history. No trade rows are deleted.", "date", 0, 99991231),
@@ -941,6 +944,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ACCOUNT_FLOOR": ("global", 20, "Account floor"),
     "TRADING_MAX_DAILY_LOSS_PCT": ("global", 30, "Daily loss limit"),
     "TRADING_MAX_DAILY_LOSS_DOLLARS": ("global", 31, "Daily loss limit ($)"),
+    "TRADING_DAILY_LOSS_FROM_PEAK": ("global", 32, "Daily loss limit: from the day's high"),
     "TRADING_ORPHAN_FORCE_CLOSE": ("global", 40, "Force close"),
 }
 _HELP: dict[str, str] = {

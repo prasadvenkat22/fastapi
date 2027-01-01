@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import math
 import os
 from datetime import datetime, timezone
@@ -30,6 +32,8 @@ from trading_engine.playbook import WINDOWS
 from trading_engine.data_feed import TradierDataError, fetch_qqq_spot
 from trading_engine.nodes import KILL_SWITCH_PATH
 from trading_engine.service import execute_and_persist_cycle
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/trading", tags=["Trading"])
 
@@ -503,6 +507,22 @@ async def get_trading_status(db: db_dependency):
         last_execution_status=last_log.execution_status if last_log else None,
         last_cycle_at=last_log.timestamp if last_log else None,
     )
+
+
+@router.get("/account")
+async def account_funds():
+    """Account value and money free to trade, as the broker reports them now. Nulls when it cannot be read."""
+    try:
+        bal = await asyncio.to_thread(tradier_orders.account_snapshot)
+    except Exception:
+        logger.warning("Could not read account balances.", exc_info=True)
+        bal = None
+    if not bal or bal.get("error"):
+        return {"total_equity": None, "option_buying_power": None, "unsettled_funds": None}
+    section = bal.get("margin") or bal.get("pdt") or bal.get("cash") or {}
+    return _json_safe({"total_equity": bal.get("total_equity"),
+                       "option_buying_power": section.get("option_buying_power", section.get("cash_available")),
+                       "unsettled_funds": bal.get("uncleared_funds")})
 
 
 @router.get("/kill-switch/status", response_model=KillSwitchResponse)

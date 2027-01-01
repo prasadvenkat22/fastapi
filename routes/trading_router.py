@@ -2,6 +2,7 @@ import math
 import os
 from datetime import datetime, timezone
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -363,13 +364,29 @@ async def watch_profits_now(body: WatchNowRequest,
             "applies": "next cron cycle (within a minute)"}
 
 
+def _book_start() -> datetime:
+    """New York midnight of TRADING_BOOK_START, the first day of the current book. Results pages count from here;
+    older trades stay in the database, and the engine's own risk checks still read all of them."""
+    day = os.getenv("TRADING_BOOK_START", "2027-01-01")
+    try:
+        start = datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        start = datetime(2027, 1, 1)
+    return start.replace(tzinfo=ZoneInfo("America/New_York"))
+
+
+def _book_rows(db):
+    return db.query(TradeHistory).filter(TradeHistory.closed_at >= _book_start())
+
+
 @router.get("/history", response_model=TradeHistoryResponse)
-async def get_trade_history(db: db_dependency):
+async def get_trade_history(db: db_dependency, book: str = Query("current", description="current, or all for earlier books too")):
     """Realized P&L from every closed trade, oldest to newest, plus the
     running total — this is where a closed position's profit or loss
     actually lives once its OpenPosition row is gone."""
 
-    rows = db.query(TradeHistory).order_by(TradeHistory.closed_at.asc()).all()
+    query = db.query(TradeHistory) if book == "all" else _book_rows(db)
+    rows = query.order_by(TradeHistory.closed_at.asc()).all()
     total = round(sum(r.realized_pnl_dollars for r in rows), 2)
     return TradeHistoryResponse(total_realized_pnl_dollars=total, trade_count=len(rows), trades=rows)
 
@@ -387,7 +404,7 @@ async def playbook_performance(db: db_dependency):
     Strategies with no closed trades still appear, so an untested one reads
     as untested rather than silently missing.
     """
-    rows = db.query(TradeHistory).all()
+    rows = _book_rows(db).all()
 
     by_name: dict[str, list] = {w.name: [] for w in WINDOWS}
     unattributed = 0
@@ -472,7 +489,7 @@ async def get_trading_status(db: db_dependency):
     position (with live unrealized P&L), running realized P&L, and the
     most recent cycle's result — everything at a glance."""
 
-    history_rows = db.query(TradeHistory).all()
+    history_rows = _book_rows(db).all()
     total_pnl = round(sum(r.realized_pnl_dollars for r in history_rows), 2)
     last_log = db.query(TradingLog).order_by(TradingLog.timestamp.desc()).first()
 

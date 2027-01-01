@@ -116,7 +116,8 @@ def candidate(now: datetime, bars: "list | None" = None, closes: "list | None" =
     done = pullback9._closes(day, PLAYBOOK) if closes is None else closes
     if sum((r.get("realized_dollars") or 0) < 0 for r in done) >= MAX_LOSSES:
         return None
-    cap = pullback9.chain_cap(done, max_trades(), free=1) if pullback9.win_to_continue() else max_trades()
+    cap = pullback9.chain_cap(
+        done, max_trades(), free=pullback9.free_trades("TRADING_SQUEEZE_FREE_TRADES", 1)) if pullback9.win_to_continue() else max_trades()
     if cap > 0 and pullback9.trades_taken(day, PLAYBOOK) >= cap:
         return None
     bars = pullback9._bars(now) if bars is None else bars

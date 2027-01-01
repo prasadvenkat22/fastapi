@@ -39,6 +39,8 @@ MAX_DAILY_LOSS_PCT = float(os.getenv("TRADING_MAX_DAILY_LOSS_PCT", "0"))
 # equity. The percentage limit above is 0 whenever equity is <= 0, so it never
 # fires on an account in drawdown. 0 = off.
 MAX_DAILY_LOSS_FUNDS_PCT = float(os.getenv("TRADING_MAX_DAILY_LOSS_FUNDS_PCT", "0"))
+# Daily stop in DOLLARS for the whole account, every model's closed trades together. 0 = off.
+MAX_DAILY_LOSS_DOLLARS = float(os.getenv("TRADING_MAX_DAILY_LOSS_DOLLARS", "0"))
 # Equity base reset: only realized P&L closed on/after this date (YYYYMMDD) counts
 # toward equity. 0 = all history. Trade rows are never deleted.
 EQUITY_SINCE = int(float(os.getenv("TRADING_EQUITY_SINCE", "0") or 0))
@@ -318,7 +320,12 @@ def current_equity(starting_budget: float) -> EquityState:
         logger.warning("Daily funds stop: %.2f lost today against a %.2f limit (%.0f%% of funds %.2f).",
                        realized_today, funds_limit, MAX_DAILY_LOSS_FUNDS_PCT * 100, starting_budget)
 
-    if halted:
+    if MAX_DAILY_LOSS_DOLLARS > 0 and realized_today <= -MAX_DAILY_LOSS_DOLLARS:
+        halted = True
+        logger.warning("Daily dollar stop: %.2f lost today against a %.2f limit — no new entries.",
+                       realized_today, MAX_DAILY_LOSS_DOLLARS)
+
+    if halted and limit > 0 and realized_today <= -limit:
         logger.warning(
             "Daily loss limit reached: %.2f lost today against a %.2f limit (%.0f%% of session-start equity "
             "%.2f) — no new entries for the rest of the session.",

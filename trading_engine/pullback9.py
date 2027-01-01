@@ -137,6 +137,14 @@ def win_to_continue() -> bool:
     return os.getenv("TRADING_WIN_TO_CONTINUE", "false").lower() == "true"
 
 
+def free_trades(name: str, default: int) -> int:
+    """A model's trades that need no win first (`name` is its setting). 1 = the second needs the first to have won."""
+    try:
+        return max(1, int(float(os.getenv(name, str(default)))))
+    except ValueError:
+        return default
+
+
 def chain_cap(closes: list, limit: int, free: int = 2) -> int:
     """`free` trades whatever happens, plus one for each win in a row from close number `free`, up to `limit`
     (0 = no limit). From that close on, a loss, a scratch or a missing dollar figure ends the chain."""
@@ -174,7 +182,8 @@ def daily_cap(day: str, closes: "list | None" = None) -> int:
     """Entries allowed on `day` (0 = no limit): max_trades(), plus the bonus entries only when every one of those first
     trades has closed with a profit. Anything unknown (no journal row, no dollar figure) leaves the bonus locked."""
     if win_to_continue():                     # replaces the bonus rule
-        return chain_cap(_closes(day) if closes is None else closes, max_trades())
+        return chain_cap(_closes(day) if closes is None else closes, max_trades(),
+                         free=free_trades("TRADING_PULLBACK9_FREE_TRADES", 2))
     base, extra = max_trades(), bonus_trades()
     if base <= 0 or extra <= 0:
         return base

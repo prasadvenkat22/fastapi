@@ -453,9 +453,15 @@ REGISTRY: tuple[Setting, ...] = (
             "Points of return below the peak at which an armed ratchet sells. Checked each cycle, so a fast drop can "
             "fill lower.", "%", 0, 100),
     Setting("TRADING_WIN_TO_CONTINUE", "Live models: more trades only after a win", G_ENGINE, "bool", "false",
-            "The pullback and band touch may take two trades a day whatever the first one did; a third needs the second to have won. The squeeze needs a win before its second trade. Further on, "
-            "each trade needs the one before to have won, up to the trades-per-day number. A breakeven exit is not a win. Each "
-            "model counts only its own trades. Replaces the extra trades after wins setting.", ""),
+            "On: after a model's free trades, it trades again only if the one before won, up to its trades per day. "
+            "A breakeven exit is not a win. Each model counts only its own trades. Off: every model may take its "
+            "trades per day whatever the results.", ""),
+    Setting("TRADING_PULLBACK9_FREE_TRADES", "Live model: free trades", G_ENGINE, "int", "2",
+            "Trades this model may take whatever their results. After that, another only if the one before won, up to its trades per day. 1 = the second trade needs a winning first.", "", 1, 20),
+    Setting("TRADING_SQUEEZE_FREE_TRADES", "Live squeeze: free trades", G_ENGINE, "int", "1",
+            "Trades this model may take whatever their results. After that, another only if the one before won, up to its trades per day. 1 = the second trade needs a winning first.", "", 1, 20),
+    Setting("TRADING_BAND_TOUCH_FREE_TRADES", "Band touch: free trades", G_ENGINE, "int", "2",
+            "Trades this model may take whatever their results. After that, another only if the one before won, up to its trades per day. 1 = the second trade needs a winning first.", "", 1, 20),
     Setting("TRADING_SIDE_BY_SIDE", "Live models: run side by side", G_ENGINE, "bool", "false",
             "Off: one position at a time, and the squeeze enters only when nothing is held. On: the squeeze holds its "
             "own spread beside the pullback's, each with its own exits, so up to two spreads are open and both can "
@@ -779,6 +785,10 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_MAX_DAILY_LOSS_PCT", "Daily loss limit", G_ACCOUNT, "float", "0",
             "QQQ engine: no new entries once today's realised losses reach this share of "
             "session-start equity (0.06 = 6%). Open positions are still managed.", "x equity", 0, 0.5),
+    Setting("TRADING_MAX_DAILY_LOSS_DOLLARS", "Daily loss limit ($)", G_ACCOUNT, "float", "0",
+            "Whole account: once today's closed trades, all models together, are down this many dollars, no model opens "
+            "a new trade until the next day. Open positions are still managed, so the day can end lower. 0 = off.",
+            "$", 0, 100000),
     Setting("TRADING_EQUITY_SINCE", "Equity base: count P&L since (YYYYMMDD)", G_ACCOUNT, "int", "0",
             "QQQ engine sizing: only realised P&L closed on or after this date counts toward equity "
             "(20261126 = start fresh on that day). 0 = all history. No trade rows are deleted.", "date", 0, 99991231),
@@ -844,8 +854,8 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_BAND_TOUCH_SLOPE_SD": ("qqq", 137, "SMA slope turn: band width (SD)"),
     "TRADING_BAND_TOUCH_SLOPE_WAIT": ("qqq", 138, "SMA slope turn: wait after touch"),
     "TRADING_BAND_TOUCH_SLOPE_PERIOD": ("qqq", 139, "SMA slope turn: SMA period"),
-    "TRADING_BAND_TOUCH_SLOPE_MAX_TRADES": ("qqq", 140, "SMA slope turn: trades per day"),
-    "TRADING_BAND_TOUCH_SLOPE_CONTRACTS": ("qqq", 141, "SMA slope turn: contracts"),
+    "TRADING_BAND_TOUCH_SLOPE_MAX_TRADES": ("live", 32, "Band touch: trades per day"),
+    "TRADING_BAND_TOUCH_SLOPE_CONTRACTS": ("live", 31, "Band touch: contracts per trade"),
     "TRADING_BAND_TOUCH_MAX_HOLD_MINUTES": ("qqq", 142, "Band touch: time limit"),
     "TRADING_BAND_TOUCH_EMA_MODE": ("qqq", 78, "EMA9 slope entries"),
     "TRADING_BAND_TOUCH_EMA_BARS": ("qqq", 79, "EMA9 slope: window"),
@@ -885,17 +895,17 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_ORB_BREAKEVEN_ARM_PCT": ("qqq", 125, "ORB: breakeven after"),
     "TRADING_ORB_TIME_STOP_MIN": ("qqq", 126, "ORB: time stop"),
     "TRADING_ORB_MIDPOINT_STOP": ("qqq", 127, "ORB: midpoint stop"),
-    "TRADING_PULLBACK9_LIVE": ("qqq", 89, "Live 9-EMA pullback (current model)"),
-    "TRADING_PULLBACK9_MAX_TRADES": ("qqq", 110, "Live model: trades per day"),
+    "TRADING_PULLBACK9_LIVE": ("live", 10, "Pullback: on"),
+    "TRADING_PULLBACK9_MAX_TRADES": ("live", 12, "Pullback: trades per day"),
     "TRADING_PULLBACK9_BONUS_TRADES": ("qqq", 114, "Live model: extra trades after wins"),
-    "TRADING_PULLBACK9_CONTRACTS": ("qqq", 113, "Live model: contracts per trade"),
+    "TRADING_PULLBACK9_CONTRACTS": ("live", 11, "Pullback: contracts per trade"),
     "TRADING_PULLBACK9_TAKE_PROFIT_PCT": ("qqq", 111, "Live model: take profit"),
     "TRADING_PULLBACK9_BREAKEVEN_ARM_PCT": ("qqq", 112, "Live model: breakeven after"),
-    "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: more trades only after a win"),
-    "TRADING_SQUEEZE_CONTRACTS": ("qqq", 135, "Live squeeze: contracts per trade"),
+    "TRADING_WIN_TO_CONTINUE": ("live", 40, "All models: more trades only after a win"),
+    "TRADING_SQUEEZE_CONTRACTS": ("live", 21, "Squeeze: contracts per trade"),
     "TRADING_SQUEEZE_ENTRY_EXTRA": ("qqq", 134, "Live squeeze: pay above the ask"),
-    "TRADING_SQUEEZE_MAX_TRADES": ("qqq", 131, "Live squeeze: trades per day"),
-    "TRADING_SQUEEZE_LIVE": ("qqq", 130, "Live squeeze (second model)"),
+    "TRADING_SQUEEZE_MAX_TRADES": ("live", 22, "Squeeze: trades per day"),
+    "TRADING_SQUEEZE_LIVE": ("live", 20, "Squeeze: on"),
     "TRADING_SQUEEZE_RATCHET_ARM_PCT": ("qqq", 132, "Live squeeze: ratchet after"),
     "TRADING_SQUEEZE_RATCHET_GIVEBACK_PCT": ("qqq", 133, "Live squeeze: ratchet give-back"),
     "TRADING_PULLBACK9_RATCHET_ARM_PCT": ("qqq", 116, "Live model: ratchet after"),
@@ -924,9 +934,13 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_MAX_TRADES_STOCK_0DTE": ("s0", 31, "Trades per run"),
     "TRADING_MAX_TRADES_STOCK_W3": ("w3", 31, "Trades per run"),
     "TRADING_MAX_TRADES_STOCK_W7": ("w7", 31, "Trades per run"),
+    "TRADING_PULLBACK9_FREE_TRADES": ("live", 13, "Pullback: free trades"),
+    "TRADING_SQUEEZE_FREE_TRADES": ("live", 23, "Squeeze: free trades"),
+    "TRADING_BAND_TOUCH_FREE_TRADES": ("live", 33, "Band touch: free trades"),
     "TRADING_MID_ORDERS": ("global", 10, "Work orders from the mid"),
     "TRADING_ACCOUNT_FLOOR": ("global", 20, "Account floor"),
     "TRADING_MAX_DAILY_LOSS_PCT": ("global", 30, "Daily loss limit"),
+    "TRADING_MAX_DAILY_LOSS_DOLLARS": ("global", 31, "Daily loss limit ($)"),
     "TRADING_ORPHAN_FORCE_CLOSE": ("global", 40, "Force close"),
 }
 _HELP: dict[str, str] = {

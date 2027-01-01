@@ -217,7 +217,10 @@ def slope_refusal(bullish: bool, state: dict, now: datetime) -> "str | None":
     if not (r - float(ago)) * (1 if bullish else -1) > 0:
         return f"ADDQ moved {r - float(ago):+.2f}, not {'up' if bullish else 'down'} -- no {'call' if bullish else 'put'}"
     day = f"{now:%Y-%m-%d}"
-    cap = pullback9.chain_cap(pullback9._closes(day, BAND_TOUCH_PLAYBOOK), BAND_TOUCH_SLOPE_MAX_TRADES, free=2)
+    cap = BAND_TOUCH_SLOPE_MAX_TRADES or 10 ** 6
+    if os.getenv("TRADING_WIN_TO_CONTINUE", "true").lower() == "true":      # unset: keep the win rule
+        cap = pullback9.chain_cap(pullback9._closes(day, BAND_TOUCH_PLAYBOOK), BAND_TOUCH_SLOPE_MAX_TRADES,
+                                  free=pullback9.free_trades("TRADING_BAND_TOUCH_FREE_TRADES", 2))
     taken = pullback9.trades_taken(day, BAND_TOUCH_PLAYBOOK)
     if taken >= cap:
         return f"{taken} trades today and the next is not unlocked (cap {cap})"

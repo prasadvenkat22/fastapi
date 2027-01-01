@@ -24,6 +24,11 @@ bar volume only through VWAP. An unusually high VIX stops new entries when that 
 | Squeeze | $2 | 1, each further one only after a win, max 4 | +100%; flat after +25%; give back 40 points after +50%; -40% |
 | Band touch | $3 | 2, a 3rd and 4th only after wins | +40%; back to 10 SMA with 20%+; +20% after +30%; -35% (1 min); 40 min |
 
+Contracts, trades a day and free trades for each model are on the settings page ("Live models" card).
+
+Account-wide daily loss limit (`TRADING_MAX_DAILY_LOSS_DOLLARS`, on the settings page): $100. Once the day's closed
+trades are down that much, no model opens a new one.
+
 ## Replay (real traded option prices, fees included, 2c slippage, 1 contract)
 
 | Model | Sessions | Trades | Win rate | EV per trade | Total |

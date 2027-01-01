@@ -1,6 +1,6 @@
 # Live QQQ models
 
-Three models trade QQQ same-day debit verticals, 1 contract each, side by side. None predicts price: each waits for a
+Three models trade QQQ same-day debit verticals side by side, 2 contracts each from 2027-01-04. None predicts price: each waits for a
 pattern in past bars and bets that what usually follows will follow again.
 
 Figures as of 2026-12-31. Settings on `/trading/settings` override what is written here.
@@ -21,16 +21,16 @@ bar volume only through VWAP. An unusually high VIX stops new entries when that 
 | Model | Spread (ATM) | Trades a day | Exits (force close 15:35) |
 |---|---|---|---|
 | Pullback | $2 | 2, a 3rd and 4th only after wins | +60%; flat after +25%; give back 30 points after +40%; -40% |
-| Squeeze | $2 | 2, a 3rd and 4th only after wins; stops after 2 losses | +100%; flat after +25%; give back 40 points after +50%; -40% |
-| Band touch | $3 | 1, each further one only after a win, max 4 | +40%; back to 10 SMA with 20%+; +20% after +30%; -35% (1 min); 40 min |
+| Squeeze | $2 | 1, each further one only after a win, max 4 | +100%; flat after +25%; give back 40 points after +50%; -40% |
+| Band touch | $3 | 2, a 3rd and 4th only after wins | +40%; back to 10 SMA with 20%+; +20% after +30%; -35% (1 min); 40 min |
 
 ## Replay (real traded option prices, fees included, 2c slippage, 1 contract)
 
 | Model | Sessions | Trades | Win rate | EV per trade | Total |
 |---|---|---|---|---|---|
 | Pullback | 58 to 2026-12-24 | 154 | 49% | +$1.80 | +$272 |
-| Squeeze | 58 to 2026-12-24 | 31 | 52% | +$7.80 | +$242 |
-| Band touch | 60 to 2026-12-29 | 141 | 66% | +$4.60 | +$642 |
+| Squeeze | 58 to 2026-12-24 | 30 | 53% | +$9.40 | +$283 |
+| Band touch | 60 to 2026-12-29 | 168 | 64% | +$3.80 | +$635 |
 
 The rules were chosen on these same sessions, so expect live results to be worse.
 

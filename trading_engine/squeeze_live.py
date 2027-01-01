@@ -4,7 +4,7 @@ OFF unless TRADING_SQUEEZE_LIVE=true. The signal is squeeze_preview.signal, so w
 Exits: +100%, breakeven after +25%, the -40% stop and the force close. It enters only when nothing is held (the pullback
 model goes first), unless TRADING_SIDE_BY_SIDE gives it a position of its own. At most TRADING_SQUEEZE_MAX_TRADES (2) a day,
 and no new entry after two squeeze losses.
-With TRADING_WIN_TO_CONTINUE the third and later trades also need the one before them to have won. Its trades are
+With TRADING_WIN_TO_CONTINUE every trade after the first also needs the one before it to have won. Its trades are
 separate from the pullback model's count and unlock rule.
 
 EVIDENCE, THIN. Made live by the owner on 2026-12-23 before any real-quote trade had been logged.
@@ -116,7 +116,7 @@ def candidate(now: datetime, bars: "list | None" = None, closes: "list | None" =
     done = pullback9._closes(day, PLAYBOOK) if closes is None else closes
     if sum((r.get("realized_dollars") or 0) < 0 for r in done) >= MAX_LOSSES:
         return None
-    cap = pullback9.chain_cap(done, max_trades()) if pullback9.win_to_continue() else max_trades()
+    cap = pullback9.chain_cap(done, max_trades(), free=1) if pullback9.win_to_continue() else max_trades()
     if cap > 0 and pullback9.trades_taken(day, PLAYBOOK) >= cap:
         return None
     bars = pullback9._bars(now) if bars is None else bars

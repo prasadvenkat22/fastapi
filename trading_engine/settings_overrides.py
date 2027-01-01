@@ -250,10 +250,10 @@ REGISTRY: tuple[Setting, ...] = (
             "BAND TOUCH MODEL. BET: a stretched price snaps back. CHART: 1-minute, 9:40 to 15:30 ET. VARIABLES: Bollinger "
             "band (10 SMA, 2 SD), the 10 SMA turning within 5 minutes of the touch, the 9 EMA turning the same way, and "
             "market breadth (ADDQ) moving that way over 15 minutes. Call after the lower band, put after the upper. TRADE: "
-            "1 contract, at-the-money $3 spread; a second trade only after a winning first, up to 4 a day. EXIT: +40%, back "
+            "2 contracts from 2027-01-04, at-the-money $3 spread; two trades, a 3rd and 4th only after wins. EXIT: +40%, back "
             "to the 10 SMA with 20% or more, +20% after reaching +30%, -35% confirmed 1 minute, 40 minutes, or 15:35. "
-            "REPLAY (60 sessions to 2026-12-29, real option prices, 2c slippage): 141 trades, 66% won, EV +$4.60 a trade, "
-            "+$642. The rule was picked on these same days, so expect less. Break-even win rate about 58%. Off: the older "
+            "REPLAY (60 sessions to 2026-12-29, real option prices, 2c slippage): 168 trades, 64% won, EV +$3.80 a trade, "
+            "+$635. The rule was picked on these same days, so expect less. Break-even win rate about 58%. Off: the older "
             "EMA9 entries replace it. Needs ADDQ direction minutes above 0 (15)."),
     Setting("TRADING_BAND_TOUCH_SLOPE_SD", "SMA slope turn: band width", G_ENGINE, "float", "2",
             "Standard deviations price must reach before the turn counts.", "SD", 0.5, 5),
@@ -262,7 +262,7 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_BAND_TOUCH_SLOPE_PERIOD", "SMA slope turn: SMA period", G_ENGINE, "int", "10",
             "Length of the average that must turn, also the band's middle and the SMA exit.", "bars", 3, 100),
     Setting("TRADING_BAND_TOUCH_SLOPE_MAX_TRADES", "SMA slope turn: trades per day", G_ENGINE, "int", "4",
-            "One trade, then one more only while the latest one won, up to this many. 0 = no upper limit.",
+            "Two trades, then one more only while the latest one won, up to this many. 0 = no upper limit.",
             "", 0, 20),
     Setting("TRADING_BAND_TOUCH_SLOPE_CONTRACTS", "SMA slope turn: contracts", G_ENGINE, "int", "1",
             "Contracts per trade.", "", 1, 10),
@@ -426,7 +426,7 @@ REGISTRY: tuple[Setting, ...] = (
             "PULLBACK MODEL. BET: a trend resumes after a small dip. CHART: 5-minute, 10:00 to 15:30 ET. VARIABLES: session "
             "VWAP, 20 SMA and 9 EMA; no breadth or macro filter. Call: price above VWAP and the 20 SMA higher than 15 minutes "
             "ago, a bar dips to the 9 EMA and holds above VWAP, then a close back above the 9 EMA with the 9 EMA above the 20 "
-            "SMA. Put is the mirror. TRADE: 1 contract, at-the-money $2 spread; two trades, a 3rd and 4th only after wins. "
+            "SMA. Put is the mirror. TRADE: 2 contracts from 2027-01-04, at-the-money $2 spread; two trades, a 3rd and 4th only after wins. "
             "EXIT: +60%, back to flat after +25%, give back 30 points after +40%, -40%, or 15:35. REPLAY (58 sessions to "
             "2026-12-24, real option prices, 2c slippage): 154 trades, 49% won, EV +$1.80 a trade, +$272. The values on the "
             "other rows are what actually apply. Needs live orders on."),
@@ -452,9 +452,9 @@ REGISTRY: tuple[Setting, ...] = (
     Setting("TRADING_PULLBACK9_RATCHET_GIVEBACK_PCT", "Live model: ratchet give-back", G_ENGINE, "float", "30",
             "Points of return below the peak at which an armed ratchet sells. Checked each cycle, so a fast drop can "
             "fill lower.", "%", 0, 100),
-    Setting("TRADING_WIN_TO_CONTINUE", "Live models: 3rd trade on only after a win", G_ENGINE, "bool", "false",
-            "Each live model may take two trades a day whatever the first one did. A third needs the second to have won, "
-            "a fourth needs the third to have won, up to its trades-per-day number. A breakeven exit is not a win. Each "
+    Setting("TRADING_WIN_TO_CONTINUE", "Live models: more trades only after a win", G_ENGINE, "bool", "false",
+            "The pullback and band touch may take two trades a day whatever the first one did; a third needs the second to have won. The squeeze needs a win before its second trade. Further on, "
+            "each trade needs the one before to have won, up to the trades-per-day number. A breakeven exit is not a win. Each "
             "model counts only its own trades. Replaces the extra trades after wins setting.", ""),
     Setting("TRADING_SIDE_BY_SIDE", "Live models: run side by side", G_ENGINE, "bool", "false",
             "Off: one position at a time, and the squeeze enters only when nothing is held. On: the squeeze holds its "
@@ -481,9 +481,9 @@ REGISTRY: tuple[Setting, ...] = (
             "SQUEEZE MODEL. BET: a quiet, tight range breaks into a bigger move. CHART: 5-minute, 10:30 to 14:30 ET. "
             "VARIABLES: Bollinger Bands (20, 2 SD) inside Keltner Channels (20 EMA, 2.0 x ATR) for 5 bars, then a close "
             "outside the band on the same side of session VWAP; no breadth or macro filter. TRADE: 1 contract, "
-            "at-the-money $2 spread; two trades, a 3rd and 4th only after wins; stops after two losses. EXIT: +100%, back "
+            "at-the-money $2 spread; one trade, each further one only after a win, up to 4. EXIT: +100%, back "
             "to flat after +25%, give back 40 points after +50%, -40%, or 15:35. REPLAY (58 sessions to 2026-12-24, real "
-            "option prices, 2c slippage): 31 trades, 52% won, EV +$7.80 a trade, +$242. Few trades, so least certain. "
+            "option prices, 2c slippage): 30 trades, 53% won, EV +$9.40 a trade, +$283. Few trades, so least certain. "
             "Needs live orders on."),
     Setting("TRADING_PDHL_LIVE", "Live PDHL (prior-day high/low breakout)", G_ENGINE, "bool", "false",
             "Trade the prior-day high/low breakout the preview scores: 1 contract, one try a day until 14:00 ET, a signal "
@@ -891,7 +891,7 @@ _EXTRA: dict[str, tuple] = {   # key -> (book, order, label)
     "TRADING_PULLBACK9_CONTRACTS": ("qqq", 113, "Live model: contracts per trade"),
     "TRADING_PULLBACK9_TAKE_PROFIT_PCT": ("qqq", 111, "Live model: take profit"),
     "TRADING_PULLBACK9_BREAKEVEN_ARM_PCT": ("qqq", 112, "Live model: breakeven after"),
-    "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: 3rd trade on only after a win"),
+    "TRADING_WIN_TO_CONTINUE": ("qqq", 109, "Live models: more trades only after a win"),
     "TRADING_SQUEEZE_CONTRACTS": ("qqq", 135, "Live squeeze: contracts per trade"),
     "TRADING_SQUEEZE_ENTRY_EXTRA": ("qqq", 134, "Live squeeze: pay above the ask"),
     "TRADING_SQUEEZE_MAX_TRADES": ("qqq", 131, "Live squeeze: trades per day"),

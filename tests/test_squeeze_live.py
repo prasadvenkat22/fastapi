@@ -85,3 +85,15 @@ def test_ratchet_is_off_by_default(monkeypatch):
     from trading_engine import squeeze_live as sl
     monkeypatch.delenv("TRADING_SQUEEZE_RATCHET_ARM_PCT", raising=False)
     assert sl.exit_reason(sl.PLAYBOOK, 40, 90) is None
+
+
+def test_second_trade_only_after_a_win(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "STATE_PATH", str(tmp_path / "s.json"))
+    monkeypatch.setattr(S, "signal", lambda bars: True)
+    monkeypatch.setattr(L.pullback9, "trades_taken", lambda day, playbook: 1)
+    monkeypatch.setenv("TRADING_SQUEEZE_LIVE", "true")
+    monkeypatch.setenv("TRADING_WIN_TO_CONTINUE", "true")
+    monkeypatch.setenv("TRADING_SQUEEZE_MAX_TRADES", "4")
+    assert L.candidate(NOW, BARS, [{"realized_dollars": -20}]) is None
+    assert L.candidate(NOW, BARS, [{"realized_dollars": 0}]) is None
+    assert L.candidate(NOW, BARS, [{"realized_dollars": 20}]) is not None

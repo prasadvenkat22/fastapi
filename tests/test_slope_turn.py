@@ -1,5 +1,6 @@
 """SMA slope turn entries: band touch, then the SMA turns back."""
 import pandas as pd
+import pytest
 
 from trading_engine import nodes
 
@@ -63,9 +64,9 @@ def test_refusals_addq_and_the_trade_chain(monkeypatch):
     assert "session" in nodes.slope_refusal(True, up, now.replace(hour=15, minute=30))
     closes[:] = [{"realized_dollars": -5}]
     taken[0] = 1
-    assert "not unlocked" in nodes.slope_refusal(True, up, now)     # a losing first trade ends the day
+    assert nodes.slope_refusal(True, up, now) is None               # the second trade is free
     closes[:] = [{"realized_dollars": 10}]
-    assert nodes.slope_refusal(True, up, now) is None               # a winning first unlocks the second
+    assert nodes.slope_refusal(True, up, now) is None               # and after a winning first
     closes[:] = [{"realized_dollars": 10}, {"realized_dollars": -5}]
     taken[0] = 2
     assert "not unlocked" in nodes.slope_refusal(True, up, now)
@@ -74,10 +75,13 @@ def test_refusals_addq_and_the_trade_chain(monkeypatch):
     assert "cap 4" in nodes.slope_refusal(True, up, now)
 
 
-def test_an_entry_is_one_contract_even_with_a_large_budget(monkeypatch):
+@pytest.mark.parametrize("size, equity, limit", [(1, 6500.0, 390.0), (2, 530.0, 0.0)])   # 2nd: the server's caps
+def test_an_entry_is_the_set_number_of_contracts(monkeypatch, size, equity, limit):
     from trading_engine.broker import MockBrokerClient
     monkeypatch.setenv("TRADING_BUCKET_QQQ_0DTE", "true")
     monkeypatch.setattr(nodes, "BAND_TOUCH_SLOPE_MODE", True)
+    monkeypatch.setattr(nodes, "BAND_TOUCH_SLOPE_CONTRACTS", size)
+    monkeypatch.setattr(nodes, "MIN_ONE_CONTRACT", True)
     monkeypatch.setattr(nodes, "POSITION_BUDGET", 6500.0)
     monkeypatch.setattr(nodes, "_band_touch", lambda: {"slope_signal": "LOWER", "spot": 700.2, "mid": 700.0,
                                                         "upper": 701.0, "lower": 699.0, "touch": None})
@@ -93,7 +97,7 @@ def test_an_entry_is_one_contract_even_with_a_large_budget(monkeypatch):
     monkeypatch.setattr(nodes, "log_price_divergence", lambda *a: None)
     monkeypatch.setattr(nodes, "window_for", lambda *a: nodes.PB.window_by_playbook("BAND_TOUCH"))   # any time of day
     from types import SimpleNamespace
-    monkeypatch.setattr(nodes, "current_equity", lambda *a: SimpleNamespace(equity=6500.0, halted=False, daily_loss_limit=390.0))
+    monkeypatch.setattr(nodes, "current_equity", lambda *a: SimpleNamespace(equity=equity, halted=False, daily_loss_limit=limit))
     from trading_engine import quote_recorder
     monkeypatch.setattr(quote_recorder, "record", lambda *a: None)
     monkeypatch.setattr(nodes.tradier_orders, "LIVE_ORDERS", True)          # the server's case: cap of 10
@@ -104,7 +108,7 @@ def test_an_entry_is_one_contract_even_with_a_large_budget(monkeypatch):
     out = nodes.execution_risk_agent({}, broker)
     assert out["execution_status"] == "BUY_CALL_SPREAD"
     pos = broker.get_open_position()
-    assert pos.quantity == 1 and pos.playbook == "BAND_TOUCH:TOUCH"
+    assert pos.quantity == size and pos.playbook == "BAND_TOUCH:TOUCH"
 
 
 def test_a_band_touch_is_closed_after_the_time_limit(monkeypatch):
